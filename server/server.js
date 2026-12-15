@@ -1,149 +1,138 @@
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
+const { createClient } = require('@supabase/supabase-js');
 
 const app = express();
-
 app.use(cors());
 app.use(express.json());
 
-const laptops = [
-  {
-    id: 'live-80',
-    brand: 'Huawei',
-    name: 'Huawei Matebook X Pro',
-    price: 116199,
-    oldPrice: 128227,
-    processor: 'Slim, stylish laptop with a high-resolution touchscreen.',
-    ram: '75 in stock',
-    storage: 'No warranty',
-    screen: 'Ships overnight',
-    rating: 4.98,
-    use: 'laptops',
-    image: 'https://cdn.dummyjson.com/product-images/laptops/huawei-matebook-x-pro/thumbnail.webp',
-  },
-  {
-    id: 'live-79',
-    brand: 'Asus',
-    name: 'Asus Zenbook Pro Dual Screen Laptop',
-    price: 149399,
-    oldPrice: 168129,
-    processor: 'High-performance dual-screen laptop for creative professionals.',
-    ram: '45 in stock',
-    storage: '3 year warranty',
-    screen: 'Ships in 1 month',
-    rating: 3.95,
-    use: 'laptops',
-    image: 'https://cdn.dummyjson.com/product-images/laptops/asus-zenbook-pro-dual-screen-laptop/thumbnail.webp',
-  },
-  {
-    id: 'live-78',
-    brand: 'Apple',
-    name: 'Apple MacBook Pro 14 Inch Space Grey',
-    price: 165999,
-    oldPrice: 174167,
-    processor: 'Powerful Apple M1 Pro chip with a stunning Retina display.',
-    ram: '24 in stock',
-    storage: '3 year warranty',
-    screen: 'Ships in 2 weeks',
-    rating: 3.65,
-    use: 'laptops',
-    image: 'https://cdn.dummyjson.com/product-images/laptops/apple-macbook-pro-14-inch-space-grey/thumbnail.webp',
-  },
-  {
-    id: 'live-81',
-    brand: 'Lenovo',
-    name: 'Lenovo Yoga 920',
-    price: 91299,
-    oldPrice: 97698,
-    processor: '2-in-1 convertible laptop with a flexible hinge.',
-    ram: '40 in stock',
-    storage: '6 months warranty',
-    screen: 'Ships in 2 weeks',
-    rating: 2.86,
-    use: 'laptops',
-    image: 'https://cdn.dummyjson.com/product-images/laptops/lenovo-yoga-920/thumbnail.webp',
-  },
-  {
-    id: 'live-82',
-    brand: 'Dell',
-    name: 'New DELL XPS 13 9300 Laptop',
-    price: 124499,
-    oldPrice: 141300,
-    processor: 'Compact laptop with a borderless InfinityEdge display.',
-    ram: '74 in stock',
-    storage: '2 year warranty',
-    screen: 'Ships in 2 weeks',
-    rating: 2.67,
-    use: 'laptops',
-    image: 'https://cdn.dummyjson.com/product-images/laptops/new-dell-xps-13-9300-laptop/thumbnail.webp',
-  },
-];
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY,
+  { auth: { persistSession: false } }
+);
 
-const users = [];
-const orders = [];
+app.get('/api/health', async (req, res) => {
+  const { error } = await supabase.from('laptops').select('id').limit(1);
+  if (error) {
+    return res.status(503).json({
+      status: 'error',
+      message: 'Supabase is connected but the database schema is missing.',
+    });
+  }
+  res.json({ status: 'ok', message: 'LapStore API and Supabase are running' });
+});
 
-app.get('/api/health', (req, res) => {
+app.get('/api/laptops', async (req, res) => {
+  const { data, error } = await supabase
+    .from('laptops')
+    .select('id, brand, name, price, old_price, processor, ram, storage, screen, rating, use_type, image')
+    .order('rating', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load laptops from Supabase.' });
+  }
+
   res.json({
-    status: 'ok',
-    message: 'LapStore API is running',
-    database: 'pending Supabase connection',
+    products: data.map((laptop) => ({
+      id: laptop.id,
+      brand: laptop.brand,
+      name: laptop.name,
+      price: laptop.price,
+      oldPrice: laptop.old_price,
+      processor: laptop.processor,
+      ram: laptop.ram,
+      storage: laptop.storage,
+      screen: laptop.screen,
+      rating: laptop.rating,
+      use: laptop.use_type,
+      image: laptop.image,
+    })),
   });
 });
 
-app.get('/api/laptops', (req, res) => {
-  res.json({ products: laptops });
-});
-
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', async (req, res) => {
   const { name, phone, email, password } = req.body;
   if (!name || !phone || !email || !password) {
     return res.status(400).json({ error: 'Name, phone, email and password are required.' });
   }
 
   const normalizedEmail = email.trim().toLowerCase();
-  if (users.some((user) => user.phone === phone || user.email === normalizedEmail)) {
-    return res.status(409).json({ error: 'Phone or Gmail address is already registered.' });
+  const { data, error } = await supabase
+    .from('users')
+    .insert({ name: name.trim(), phone, email: normalizedEmail, password })
+    .select('name, phone, email')
+    .single();
+
+  if (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'Phone or Gmail address is already registered.' });
+    }
+    return res.status(500).json({ error: 'Unable to register this account.' });
   }
 
-  const user = { name: name.trim(), phone, email: normalizedEmail, password };
-  users.push(user);
-  res.status(201).json({ user: { name: user.name, phone: user.phone, email: user.email } });
+  res.status(201).json({ user: data });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', async (req, res) => {
   const { email, password } = req.body;
-  const user = users.find((entry) => entry.email === String(email || '').trim().toLowerCase());
-  if (!user || user.password !== password) {
+  const { data, error } = await supabase
+    .from('users')
+    .select('name, phone, email, password')
+    .eq('email', String(email || '').trim().toLowerCase())
+    .maybeSingle();
+
+  if (error || !data || data.password !== password) {
     return res.status(401).json({ error: 'Gmail address or password is incorrect.' });
   }
-  res.json({ user: { name: user.name, phone: user.phone, email: user.email } });
+
+  res.json({ user: { name: data.name, phone: data.phone, email: data.email } });
 });
 
-app.patch('/api/users/:phone/name', (req, res) => {
+app.patch('/api/users/:phone/name', async (req, res) => {
   const name = String(req.body.name || '').trim();
   if (name.length < 2) {
     return res.status(400).json({ error: 'Name must contain at least two characters.' });
   }
-  const user = users.find((entry) => entry.phone === req.params.phone);
-  if (!user) {
+
+  const { data, error } = await supabase
+    .from('users')
+    .update({ name })
+    .eq('phone', req.params.phone)
+    .select('name, phone, email')
+    .maybeSingle();
+
+  if (error || !data) {
     return res.status(404).json({ error: 'User not found.' });
   }
-  user.name = name;
-  res.json({ user: { name: user.name, phone: user.phone, email: user.email } });
+  res.json({ user: data });
 });
 
-app.patch('/api/users/:phone/password', (req, res) => {
+app.patch('/api/users/:phone/password', async (req, res) => {
   const { current, next } = req.body;
-  const user = users.find((entry) => entry.phone === req.params.phone);
-  if (!user || user.password !== current) {
+  const { data, error } = await supabase
+    .from('users')
+    .select('password')
+    .eq('phone', req.params.phone)
+    .maybeSingle();
+
+  if (error || !data || data.password !== current) {
     return res.status(401).json({ error: 'Your current password is wrong.' });
   }
-  user.password = next;
+
+  const { error: updateError } = await supabase
+    .from('users')
+    .update({ password: next })
+    .eq('phone', req.params.phone);
+
+  if (updateError) {
+    return res.status(500).json({ error: 'Unable to update the password.' });
+  }
   res.json({ message: 'Password updated.' });
 });
 
-app.post('/api/orders', (req, res) => {
+app.post('/api/orders', async (req, res) => {
   const { phone, items } = req.body;
   if (!phone || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Phone and cart items are required.' });
@@ -151,24 +140,69 @@ app.post('/api/orders', (req, res) => {
 
   const id = 'LS' + Date.now().toString().slice(-8);
   const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const order = {
+  const { error: orderError } = await supabase.from('orders').insert({
     id,
     phone,
     date: new Date().toISOString(),
     total,
     status: 'Placed',
-    items,
-  };
-  orders.push(order);
-  res.status(201).json({ order });
+  });
+
+  if (orderError) {
+    return res.status(500).json({ error: 'Unable to place this order.' });
+  }
+
+  const orderItems = items.map((item) => ({
+    order_id: id,
+    laptop_id: item.id,
+    brand: item.brand,
+    name: item.name,
+    price: item.price,
+    quantity: item.quantity,
+  }));
+  const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
+
+  if (itemsError) {
+    await supabase.from('orders').delete().eq('id', id);
+    return res.status(500).json({ error: 'Unable to save the order items.' });
+  }
+
+  res.status(201).json({ order: { id, phone, total, status: 'Placed', items } });
 });
 
-app.get('/api/orders/:phone', (req, res) => {
-  const userOrders = orders
-    .filter((order) => order.phone === req.params.phone)
-    .sort((a, b) => new Date(b.date) - new Date(a.date));
-  res.json({ orders: userOrders });
+app.get('/api/orders/:phone', async (req, res) => {
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select('id, phone, date, total, status')
+    .eq('phone', req.params.phone)
+    .order('date', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load orders.' });
+  }
+
+  for (const order of orders) {
+    const { data: items, error: itemsError } = await supabase
+      .from('order_items')
+      .select('laptop_id, brand, name, price, quantity')
+      .eq('order_id', order.id);
+
+    if (itemsError) {
+      return res.status(500).json({ error: 'Unable to load order items.' });
+    }
+    order.items = items.map((item) => ({
+      id: item.laptop_id,
+      brand: item.brand,
+      name: item.name,
+      price: item.price,
+      quantity: item.quantity,
+    }));
+  }
+
+  res.json({ orders });
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`LapStore API running on http://localhost:${PORT}`));
+app.listen(PORT, () => {
+  console.log(`LapStore API running on http://localhost:${PORT}`);
+});
