@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-labelledby="title desc">
+  <title id="title">LapStore logo</title>
+  <desc id="desc">A laptop inside a circular teal badge</desc>
+  <circle cx="60" cy="60" r="56" fill="#0f6b6b"/>
+  <circle cx="60" cy="60" r="47" fill="#ffffff"/>
+  <rect x="34" y="37" width="52" height="35" rx="5" fill="#1c2b2d"/>
+  <rect x="40" y="43" width="40" height="23" rx="2" fill="#dff3e4"/>
+  <path d="M29 74h62l8 8H21z" fill="#0f6b6b"/>
+  <path d="M50 74h20l4 4H46z" fill="#ffffff"/>
+  <circle cx="60" cy="60" r="3" fill="#0f6b6b"/>
+</svg>
