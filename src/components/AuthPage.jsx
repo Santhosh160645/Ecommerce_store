@@ -37,7 +37,7 @@ export default function AuthPage({ mode, onSuccess, onSwitch }) {
     <form className="auth-box" onSubmit={handleSubmit}>
       <h1>{isRegister ? 'Create your account' : 'Welcome back'}</h1>
       <p className="auth-sub">
-        {isRegister ? 'Register to start shopping for laptops.' : 'Log in with your Gmail address.'}
+        {isRegister ? 'Register to start shopping at ShopHub.' : 'Log in with your Gmail address.'}
       </p>
 
       {error && <p className="auth-error">{error}</p>}

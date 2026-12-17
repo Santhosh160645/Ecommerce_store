@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-labelledby="title desc">
+  <title id="title">ShopHub logo</title>
+  <desc id="desc">Product images arranged in a circle around a central ShopHub badge</desc>
+  <defs>
+    <radialGradient id="centerGrad" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#7c3aed"/>
+    </radialGradient>
+    <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3"/>
+      <feOffset dx="0" dy="2" result="offsetblur"/>
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0.3"/>
+      </feComponentTransfer>
+      <feMerge>
+        <feMergeNode/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <circle cx="100" cy="100" r="90" fill="url(#centerGrad)" filter="url(#drop)"/>
+
+  <g id="product-ring">
+    <g transform="rotate(0 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#7c3aed"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(45 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#4f46e5"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(90 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#10b981"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(135 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#f59e0b"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(180 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#ef4444"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(225 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#ec4899"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(270 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#8b5cf6"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+    <g transform="rotate(315 100 100)">
+      <circle cx="100" cy="30" r="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="2"/>
+      <rect x="94" y="25" width="12" height="10" rx="2" fill="#06b6d4"/>
+      <circle cx="100" cy="36" r="2" fill="#ffffff"/>
+    </g>
+  </g>
+
+  <circle cx="100" cy="100" r="28" fill="#ffffff"/>
+  <path d="M82 85h36l-4 14H86z" fill="#7c3aed"/>
+  <circle cx="100" cy="108" r="5" fill="#ffffff"/>
+</svg>

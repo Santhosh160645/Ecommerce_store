@@ -1,16 +1,37 @@
-# React + Vite
+# ShopHub
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + Vite ecommerce dashboard with an Express/Supabase backend.
 
-Currently, two official plugins are available:
+## Frontend
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- DummyJSON products API for the dashboard catalog
+- Category and price filters
+- Tailwind CSS layout utilities
+- Bootstrap Toast notifications
+- Cart quantity, stock and count handling
 
-## React Compiler
+```bash
+npm install
+npm run dev
+```
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Set `VITE_API_URL` to the deployed Express backend URL.
 
-## Expanding the Oxlint configuration
+## Backend
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+```bash
+cd server
+npm install
+npm start
+```
+
+Copy `server/.env.example` to `server/.env` and set:
+
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `JWT_SECRET`
+- `JWT_EXPIRES_IN`
+- `FRONTEND_URL`
+- `ADMIN_EMAIL`
+
+Run `server/supabase-migration.sql` against the Supabase database before starting the backend.
