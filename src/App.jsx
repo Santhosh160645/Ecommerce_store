@@ -158,7 +158,11 @@ export default function App() {
 
   const handleAuthSuccess = (loggedInUser) => {
     setUser(loggedInUser);
-    navigateTo('home');
+    if (loggedInUser.is_admin) {
+      navigateTo('admin');
+    } else {
+      navigateTo('home');
+    }
     showToast(`Welcome, ${loggedInUser.name}.`, 'success');
   };
 
