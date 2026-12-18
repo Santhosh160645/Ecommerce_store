@@ -230,36 +230,22 @@ export default function Navbar({
                     <small>Hello, sign in</small>
                     <strong>Account & Lists</strong>
                   </button>
-                  <div className="amz-nav-dropdown">
-                    <button
-                      type="button"
-                      className="amz-dropdown-item"
-                      onClick={() => onNavigate('login')}
-                    >
-                      Sign In
-                    </button>
-                    <button
-                      type="button"
-                      className="amz-dropdown-item"
-                      onClick={() => onNavigate('register')}
-                    >
-                      New Customer? Register
-                    </button>
-                    <button
-                      type="button"
-                      className="amz-dropdown-item"
-                      onClick={() => onNavigate('profile')}
-                    >
-                      Your Account
-                    </button>
-                    <button
-                      type="button"
-                      className="amz-dropdown-item"
-                      onClick={() => onNavigate('help')}
-                    >
-                      Help & Customer Service
-                    </button>
-                  </div>
+                </motion.div>
+                <motion.div
+                  className="amz-nav-stack-wrapper amz-hide-xs"
+                  whileHover={{ y: -2 }}
+                >
+                  <button
+                    type="button"
+                    className="amz-nav-stack link-btn amz-hide-xs"
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => onNavigate('help')}
+                    disabled={activeView === 'help'}
+                  >
+                    <small>Need help?</small>
+                    <strong>Help</strong>
+                  </button>
                 </motion.div>
               </>
             )}
