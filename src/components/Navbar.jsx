@@ -68,6 +68,185 @@ function BestSellersIcon() {
   );
 }
 
+function LaptopIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="3" width="20" height="14" rx="2" />
+      <line x1="8" y1="17" x2="16" y2="17" />
+      <line x1="12" y1="17" x2="12" y2="21" />
+    </svg>
+  );
+}
+
+function SmartphoneIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="5" y="2" width="14" height="20" rx="2" />
+      <line x1="12" y1="18" x2="12.01" y2="18" />
+    </svg>
+  );
+}
+
+function TabletIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="2" width="16" height="20" rx="2" />
+      <line x1="12" y1="18" x2="12.01" y2="18" />
+    </svg>
+  );
+}
+
+function FragranceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83" />
+      <path d="M12 8c-2 0-3.5 1.5-3.5 3.5S10 15 12 15s3.5-1.5 3.5-3.5S14 8 12 8z" />
+    </svg>
+  );
+}
+
+function FurnitureIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20 6V4a2 2 0 0 0-2-2h-4" />
+      <path d="M2 6v14a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6" />
+      <path d="M6 10v8M10 10v8M14 10v8M18 10v8" />
+    </svg>
+  );
+}
+
+function BeautyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2a5 5 0 0 1 5 5v2" />
+      <path d="M12 2a5 5 0 0 0-5 5v2" />
+      <path d="M7 19h10" />
+      <path d="M12 4v16" />
+      <path d="M7 19a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2" />
+    </svg>
+  );
+}
+
+function GroceryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 7h20" />
+      <path d="M6 7v12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7" />
+      <path d="M10 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+    </svg>
+  );
+}
+
+function WatchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="7" />
+      <path d="M12 9v3l2 2" />
+    </svg>
+  );
+}
+
+function AudioIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+      <path d="M21 19a9 9 0 0 0-9-9" />
+      <path d="M3 19a9 9 0 0 1 9-9" />
+    </svg>
+  );
+}
+
+function FashionIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2a5 5 0 0 1 5 5v2" />
+      <path d="M12 2a5 5 0 0 0-5 5v2" />
+      <path d="M7 19h10" />
+      <path d="M12 4v16" />
+    </svg>
+  );
+}
+
+function ApplianceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="2" y="3" width="20" height="18" rx="2" />
+      <path d="M8 13h8M8 17h4" />
+      <circle cx="16" cy="9" r="1" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+      <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+    </svg>
+  );
+}
+
+function SportsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 2a5 5 0 0 1 5 5v2" />
+      <path d="M12 2a5 5 0 0 0-5 5v2" />
+      <path d="M7 19h10" />
+      <path d="M12 4v16" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function ToysIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  );
+}
+
+function AutoIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.3-1.4.7l-1.1.9C2.3 7.6 2 8.4 2 9.7v7c0 .6.4 1 1 1h2" />
+      <circle cx="7" cy="17" r="2" />
+      <circle cx="17" cy="17" r="2" />
+    </svg>
+  );
+}
+
+const CATEGORY_ICONS = {
+  laptops: LaptopIcon,
+  smartphones: SmartphoneIcon,
+  tablets: TabletIcon,
+  'mobile-accessories': SmartphoneIcon,
+  fragrances: FragranceIcon,
+  furniture: FurnitureIcon,
+  'home-decoration': FurnitureIcon,
+  'kitchen-accessories': ApplianceIcon,
+  beauty: BeautyIcon,
+  groceries: GroceryIcon,
+  'mens-watches': WatchIcon,
+  'womens-bags': FashionIcon,
+  sunglasses: FashionIcon,
+  audio: AudioIcon,
+  headphones: AudioIcon,
+  earphones: AudioIcon,
+  smartwatches: WatchIcon,
+  wearables: WatchIcon,
+  fitness: SportsIcon,
+  appliances: ApplianceIcon,
+  books: BookIcon,
+  sports: SportsIcon,
+  toys: ToysIcon,
+  automotive: AutoIcon,
+  fashion: FashionIcon,
+};
+
+const getCategoryIcon = (category) => CATEGORY_ICONS[category] || LaptopIcon;
+
 export default function Navbar({
   user,
   cartCount,
@@ -363,25 +542,24 @@ export default function Navbar({
             <BestSellersIcon />
             <span>Best Sellers</span>
           </motion.button>
-          {fallbackDepartments.map((cat) => (
-            <motion.button
-              key={cat}
-              type="button"
-              className="nav-icon-btn"
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              style={{ textTransform: 'capitalize' }}
-              onClick={() => onCategorySelect?.(cat)}
-              aria-label={formatCategoryLabel(cat)}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 2L2 7l10 5 10-5-10-5z" />
-                <path d="M2 17l10 5 10-5" />
-                <path d="M2 12l10 5 10-5" />
-              </svg>
-              <span>{formatCategoryLabel(cat)}</span>
-            </motion.button>
-          ))}
+          {fallbackDepartments.map((cat) => {
+            const Icon = getCategoryIcon(cat);
+            return (
+              <motion.button
+                key={cat}
+                type="button"
+                className="nav-icon-btn"
+                whileHover={{ scale: 1.05 }}
+                whileTap={{ scale: 0.95 }}
+                style={{ textTransform: 'capitalize' }}
+                onClick={() => onCategorySelect?.(cat)}
+                aria-label={formatCategoryLabel(cat)}
+              >
+                <Icon />
+                <span>{formatCategoryLabel(cat)}</span>
+              </motion.button>
+            );
+          })}
           <motion.button
             type="button"
             className="nav-icon-btn"
