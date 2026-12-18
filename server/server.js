@@ -510,6 +510,292 @@ app.get('/api/orders/:phone', authenticate, requirePhoneOwner, async (req, res) 
   res.json({ orders });
 });
 
+// Admin: Get all orders with pagination
+app.get('/api/admin/orders', authenticate, requireAdmin, async (req, res) => {
+  const page = Math.max(1, parseInt(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
+  const status = req.query.status;
+  const offset = (page - 1) * limit;
+
+  let query = supabase
+    .from('orders')
+    .select('id, phone, date, total, status', { count: 'exact' })
+    .order('date', { ascending: false })
+    .range(offset, offset + limit - 1);
+
+  if (status) {
+    query = query.eq('status', status);
+  }
+
+  const { data: orders, error, count } = await query;
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load orders.' });
+  }
+
+  for (const order of orders) {
+    const { data: items } = await supabase
+      .from('order_items')
+      .select('laptop_id, brand, name, price, quantity')
+      .eq('order_id', order.id);
+    order.items = items || [];
+  }
+
+  res.json({ orders, total: count, page, limit, totalPages: Math.ceil((count || 0) / limit) });
+});
+
+// Admin: Update order status
+app.patch('/api/admin/orders/:id', authenticate, requireAdmin, async (req, res) => {
+  const { status } = req.body;
+  const validStatuses = ['Placed', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status.' });
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status })
+    .eq('id', req.params.id)
+    .select('id, phone, date, total, status')
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+  res.json({ order: data });
+});
+
+// Admin: Get all users
+app.get('/api/admin/users', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('users')
+    .select('name, phone, email, is_admin, created_at')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load users.' });
+  }
+  res.json({ users: data });
+});
+
+// Admin: Update user admin status
+app.patch('/api/admin/users/:phone/role', authenticate, requireAdmin, async (req, res) => {
+  const { is_admin } = req.body;
+  if (typeof is_admin !== 'boolean') {
+    return res.status(400).json({ error: 'is_admin must be a boolean.' });
+  }
+
+  const { data, error } = await supabase
+    .from('users')
+    .update({ is_admin })
+    .eq('phone', req.params.phone)
+    .select('name, phone, email, is_admin')
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+  res.json({ user: publicUser(data) });
+});
+
+// Admin: Analytics/Stats
+app.get('/api/admin/analytics', authenticate, requireAdmin, async (req, res) => {
+  const { data: orders } = await supabase
+    .from('orders')
+    .select('id, total, status, date')
+    .order('date', { ascending: false });
+
+  const totalRevenue = orders?.reduce((sum, o) => sum + Number(o.total || 0), 0) || 0;
+  const totalOrders = orders?.length || 0;
+  const statusCounts = orders?.reduce((acc, o) => {
+    acc[o.status] = (acc[o.status] || 0) + 1;
+    return acc;
+  }, {}) || {};
+
+  // Top selling products
+  const { data: orderItems } = await supabase
+    .from('order_items')
+    .select('laptop_id, brand, name, price, quantity');
+  
+  const productSales = {};
+  orderItems?.forEach(item => {
+    const key = item.laptop_id;
+    if (!productSales[key]) {
+      productSales[key] = { id: item.laptop_id, brand: item.brand, name: item.name, quantity: 0, revenue: 0 };
+    }
+    productSales[key].quantity += item.quantity;
+    productSales[key].revenue += item.price * item.quantity;
+  });
+  const topProducts = Object.values(productSales)
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 10);
+
+  // Revenue by day (last 30 days)
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const recentOrders = orders?.filter(o => new Date(o.date) >= thirtyDaysAgo) || [];
+  const revenueByDay = recentOrders.reduce((acc, o) => {
+    const day = o.date.split('T')[0];
+    acc[day] = (acc[day] || 0) + Number(o.total || 0);
+    return acc;
+  }, {});
+
+  res.json({
+    totalRevenue,
+    totalOrders,
+    statusCounts,
+    topProducts,
+    revenueByDay,
+  });
+});
+
+// Admin: Categories management
+app.get('/api/admin/categories', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('categories')
+    .select('*')
+    .order('name');
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load categories.' });
+  }
+  res.json({ categories: data || [] });
+});
+
+app.post('/api/admin/categories', authenticate, requireAdmin, async (req, res) => {
+  const { name, slug, description } = req.body;
+  if (!name || !slug) {
+    return res.status(400).json({ error: 'Name and slug are required.' });
+  }
+
+  const { data, error } = await supabase
+    .from('categories')
+    .insert({ name, slug, description })
+    .select()
+    .single();
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to create category.' });
+  }
+  res.status(201).json({ category: data });
+});
+
+app.patch('/api/admin/categories/:id', authenticate, requireAdmin, async (req, res) => {
+  const { name, slug, description } = req.body;
+  const { data, error } = await supabase
+    .from('categories')
+    .update({ name, slug, description })
+    .eq('id', req.params.id)
+    .select()
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Category not found.' });
+  }
+  res.json({ category: data });
+});
+
+app.delete('/api/admin/categories/:id', authenticate, requireAdmin, async (req, res) => {
+  const { error } = await supabase
+    .from('categories')
+    .delete()
+    .eq('id', req.params.id);
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to delete category.' });
+  }
+  res.status(204).send();
+});
+
+// Admin: Coupons management
+app.get('/api/admin/coupons', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('coupons')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load coupons.' });
+  }
+  res.json({ coupons: data || [] });
+});
+
+app.post('/api/admin/coupons', authenticate, requireAdmin, async (req, res) => {
+  const { code, discount_percent, min_order_amount, max_discount, valid_from, valid_until, usage_limit } = req.body;
+  if (!code || !discount_percent) {
+    return res.status(400).json({ error: 'Code and discount percent are required.' });
+  }
+
+  const { data, error } = await supabase
+    .from('coupons')
+    .insert({ code: code.toUpperCase(), discount_percent, min_order_amount, max_discount, valid_from, valid_until, usage_limit })
+    .select()
+    .single();
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to create coupon.' });
+  }
+  res.status(201).json({ coupon: data });
+});
+
+app.patch('/api/admin/coupons/:code', authenticate, requireAdmin, async (req, res) => {
+  const { discount_percent, min_order_amount, max_discount, valid_from, valid_until, usage_limit, is_active } = req.body;
+  const { data, error } = await supabase
+    .from('coupons')
+    .update({ discount_percent, min_order_amount, max_discount, valid_from, valid_until, usage_limit, is_active })
+    .eq('code', req.params.code.toUpperCase())
+    .select()
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Coupon not found.' });
+  }
+  res.json({ coupon: data });
+});
+
+app.delete('/api/admin/coupons/:code', authenticate, requireAdmin, async (req, res) => {
+  const { error } = await supabase
+    .from('coupons')
+    .delete()
+    .eq('code', req.params.code.toUpperCase());
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to delete coupon.' });
+  }
+  res.status(204).send();
+});
+
+// Admin: Site settings
+app.get('/api/admin/settings', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('site_settings')
+    .select('*')
+    .order('key');
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load settings.' });
+  }
+  res.json({ settings: data || [] });
+});
+
+app.patch('/api/admin/settings', authenticate, requireAdmin, async (req, res) => {
+  const { settings } = req.body;
+  if (!Array.isArray(settings)) {
+    return res.status(400).json({ error: 'Settings must be an array.' });
+  }
+
+  const results = [];
+  for (const setting of settings) {
+    const { data, error } = await supabase
+      .from('site_settings')
+      .upsert({ key: setting.key, value: setting.value, type: setting.type || 'string' })
+      .select()
+      .single();
+    if (!error && data) results.push(data);
+  }
+  res.json({ settings: results });
+});
+
 app.use((error, req, res, _next) => {
   if (error?.message === 'Origin is not allowed by CORS.') {
     return res.status(403).json({ error: 'Origin is not allowed.' });

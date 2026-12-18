@@ -70,11 +70,61 @@ CREATE TABLE IF NOT EXISTS public.order_items (
   PRIMARY KEY (order_id, laptop_id)
 );
 
+CREATE TABLE IF NOT EXISTS public.categories (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  slug TEXT NOT NULL UNIQUE,
+  description TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.coupons (
+  code TEXT PRIMARY KEY,
+  discount_percent INTEGER NOT NULL,
+  min_order_amount INTEGER DEFAULT 0,
+  max_discount INTEGER DEFAULT 0,
+  valid_from TIMESTAMPTZ,
+  valid_until TIMESTAMPTZ,
+  usage_limit INTEGER DEFAULT 0,
+  is_active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.site_settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  type TEXT NOT NULL DEFAULT 'string',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE public.users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.laptops ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.laptop_images ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.categories ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.coupons ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+
+-- Insert default categories
+INSERT INTO public.categories (name, slug, description) VALUES
+  ('Laptops', 'laptops', 'All laptop products'),
+  ('Smartphones', 'smartphones', 'Mobile phones and accessories'),
+  ('Tablets', 'tablets', 'Tablet devices'),
+  ('Audio', 'audio', 'Headphones, speakers, earbuds'),
+  ('Gaming', 'gaming', 'Gaming laptops and accessories'),
+  ('Business', 'business', 'Business laptops and workstations'),
+  ('Student', 'student', 'Budget laptops for students'),
+  ('Creative', 'creative', 'Laptops for creative professionals')
+ON CONFLICT (slug) DO NOTHING;
+
+-- Insert default site settings
+INSERT INTO public.site_settings (key, value, type) VALUES
+  ('site_name', 'ShopHub', 'string'),
+  ('site_tagline', 'Everything You Love. One Place.', 'string'),
+  ('hero_banner_enabled', 'true', 'boolean'),
+  ('deals_section_enabled', 'true', 'boolean')
+ON CONFLICT (key) DO NOTHING;
 
 INSERT INTO public.laptops
   (id, brand, name, price, old_price, description, processor, ram, storage, screen, graphics, battery, os, weight, image_url, rating, stock, purchase_count, use_type, image, discount_percentage, coupon, shipping_information, return_policy, warranty_information, sku, availability_status, dimensions, variants, bank_offers, material, recommended_uses, shape, care_instructions, included_components, about_bullets)

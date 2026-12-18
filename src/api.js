@@ -178,3 +178,35 @@ export const createOrder = (phone, items) =>
   });
 
 export const fetchOrders = (phone) => apiRequest(`/api/orders/${phone}`);
+
+export const fetchAdminOrders = (page = 1, limit = 20, status = '') =>
+  apiRequest(`/api/admin/orders?page=${page}&limit=${limit}${status ? `&status=${status}` : ''}`);
+
+export const updateOrderStatus = (orderId, status) =>
+  apiRequest(`/api/admin/orders/${orderId}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+
+export const fetchAdminUsers = () => apiRequest('/api/admin/users');
+export const updateUserRole = (phone, is_admin) =>
+  apiRequest(`/api/admin/users/${phone}/role`, { method: 'PATCH', body: JSON.stringify({ is_admin }) });
+
+export const fetchAdminAnalytics = () => apiRequest('/api/admin/analytics');
+
+export const fetchAdminCategories = () => apiRequest('/api/admin/categories');
+export const createCategory = (category) =>
+  apiRequest('/api/admin/categories', { method: 'POST', body: JSON.stringify(category) });
+export const updateCategory = (id, category) =>
+  apiRequest(`/api/admin/categories/${id}`, { method: 'PATCH', body: JSON.stringify(category) });
+export const deleteCategory = (id) =>
+  apiRequest(`/api/admin/categories/${id}`, { method: 'DELETE' });
+
+export const fetchAdminCoupons = () => apiRequest('/api/admin/coupons');
+export const createCoupon = (coupon) =>
+  apiRequest('/api/admin/coupons', { method: 'POST', body: JSON.stringify(coupon) });
+export const updateCoupon = (code, coupon) =>
+  apiRequest(`/api/admin/coupons/${code}`, { method: 'PATCH', body: JSON.stringify(coupon) });
+export const deleteCoupon = (code) =>
+  apiRequest(`/api/admin/coupons/${code}`, { method: 'DELETE' });
+
+export const fetchAdminSettings = () => apiRequest('/api/admin/settings');
+export const updateAdminSettings = (settings) =>
+  apiRequest('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ settings }) });
