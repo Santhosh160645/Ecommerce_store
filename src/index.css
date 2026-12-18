@@ -2129,8 +2129,12 @@ s { color: #94a3b8; }
 .nav-top {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 12px;
   padding: 10px clamp(16px, 3vw, 42px);
+}
+.search-wrapper {
+  flex: 1;
+  max-width: 700px;
 }
 .nav .brand {
   color: #fff;
