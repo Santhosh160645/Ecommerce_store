@@ -39,11 +39,11 @@ export default function Footer({ onNavigate, onQuickCollection, onGoOrders }) {
         <div className="footer-col">
           <h3>Connect with Us</h3>
           <ul className="footer-links footer-social">
-            <li><button type="button" className="amz-footer-link">Facebook</button></li>
-            <li><button type="button" className="amz-footer-link">Instagram</button></li>
-            <li><button type="button" className="amz-footer-link">LinkedIn</button></li>
-            <li><button type="button" className="amz-footer-link">YouTube</button></li>
-            <li><button type="button" className="amz-footer-link">X (Twitter)</button></li>
+            <li><a href="https://facebook.com" target="_blank" rel="noopener noreferrer" className="amz-footer-link">Facebook</a></li>
+            <li><a href="https://instagram.com" target="_blank" rel="noopener noreferrer" className="amz-footer-link">Instagram</a></li>
+            <li><a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" className="amz-footer-link">LinkedIn</a></li>
+            <li><a href="https://youtube.com" target="_blank" rel="noopener noreferrer" className="amz-footer-link">YouTube</a></li>
+            <li><a href="https://x.com" target="_blank" rel="noopener noreferrer" className="amz-footer-link">X (Twitter)</a></li>
           </ul>
         </div>
 
