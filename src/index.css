@@ -568,6 +568,410 @@ main { max-width: 1160px; margin: 0 auto; padding: 38px 20px 72px; }
   }
 }
 
+.flash-deals {
+  position: relative;
+  overflow: hidden;
+  padding: clamp(48px, 6vw, 80px) clamp(28px, 6vw, 72px);
+  margin-bottom: 0;
+  background: #f8fafc;
+  color: #0f172a;
+  isolation: isolate;
+}
+.flash-deals-hero {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(24px, 5vw, 48px);
+  align-items: center;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.1);
+  min-height: clamp(340px, 45vw, 460px);
+}
+.flash-deals-content {
+  padding: clamp(32px, 5vw, 56px);
+  max-width: 520px;
+}
+.flash-deals-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  background: #fef2f2;
+  color: #dc2626;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  border-radius: 999px;
+  margin-bottom: 16px;
+}
+.flash-label { text-transform: uppercase; }
+.flash-deals-title {
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.1;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0 0 10px;
+  letter-spacing: -0.02em;
+}
+.flash-deals-subtitle {
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  line-height: 1.2;
+  font-weight: 700;
+  color: #dc2626;
+  margin: 0 0 8px;
+}
+.flash-deals-desc {
+  font-size: 1rem;
+  line-height: 1.6;
+  color: #475569;
+  margin: 0 0 24px;
+}
+.flash-deals-countdown {
+  margin: 24px 0;
+}
+.countdown-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #64748b;
+  margin-bottom: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.countdown-timer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.countdown-unit {
+  display: flex;
+  align-items: center;
+}
+.countdown-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 56px;
+  background: #0f172a;
+  color: #fff;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border-radius: 10px;
+  font-family: 'SF Mono', 'Monaco', 'Inconsolata', monospace;
+}
+.countdown-separator {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 4px;
+  font-variant-numeric: tabular-nums;
+}
+.flash-deals-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 28px;
+  background: linear-gradient(135deg, #dc2626, #ef4444);
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.35);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.flash-deals-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(220, 38, 38, 0.45);
+}
+.flash-deals-collage {
+  position: relative;
+  height: 100%;
+  min-height: clamp(340px, 45vw, 460px);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #f1f5f9;
+}
+.collage-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(3, 1fr);
+  gap: 8px;
+  padding: 8px;
+}
+.collage-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  text-decoration: none;
+  color: inherit;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+.collage-item:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.15);
+}
+.collage-image-wrap {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+.collage-image-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s ease;
+}
+.collage-item:hover .collage-image-wrap img {
+  transform: scale(1.05);
+}
+.collage-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 4px;
+  letter-spacing: 0.02em;
+}
+.collage-info {
+  padding: 10px 12px;
+}
+.collage-category {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0 0 4px;
+}
+.collage-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.collage-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #94a3b8;
+  font-size: 1rem;
+}
+
+.flash-deals-products {
+  margin-top: clamp(40px, 6vw, 64px);
+}
+.flash-deals-products-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+.flash-deals-products-header h2 {
+  font-size: clamp(1.5rem, 3vw, 2rem);
+  font-weight: 800;
+  color: #0f172a;
+  margin: 0;
+}
+.flash-deals-view-all {
+  background: none;
+  border: none;
+  color: #2563eb;
+  font-weight: 600;
+  font-size: 0.95rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  transition: color 0.2s;
+}
+.flash-deals-view-all:hover {
+  color: #1d4ed8;
+  text-decoration: underline;
+}
+.flash-deals-scroller {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+.flash-deals-scroller::-webkit-scrollbar {
+  height: 6px;
+}
+.flash-deals-scroller::-webkit-scrollbar-track {
+  background: transparent;
+}
+.flash-deals-scroller::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+.flash-deal-card {
+  flex: 0 0 clamp(200px, 22vw, 240px);
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  overflow: hidden;
+  text-decoration: none;
+  color: inherit;
+  transition: box-shadow 0.2s, transform 0.2s;
+}
+.flash-deal-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.12);
+}
+.flash-deal-image {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  background: #f8fafc;
+}
+.flash-deal-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+.flash-deal-card:hover .flash-deal-image img {
+  transform: scale(1.05);
+}
+.flash-deal-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 4px 10px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  border-radius: 4px;
+}
+.flash-deal-info {
+  padding: 14px;
+}
+.flash-deal-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 0 0 8px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.flash-deal-price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.flash-deal-current-price {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.flash-deal-original-price {
+  font-size: 0.85rem;
+  color: #94a3b8;
+  text-decoration: line-through;
+}
+.flash-deal-savings {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #16a34a;
+}
+
+@media (max-width: 900px) {
+  .flash-deals-hero {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+  .flash-deals-collage {
+    min-height: 300px;
+    order: -1;
+  }
+  .flash-deals-content {
+    padding: 32px 24px;
+    text-align: center;
+  }
+  .countdown-timer {
+    justify-content: center;
+  }
+  .flash-deals-scroller {
+    gap: 12px;
+  }
+  .flash-deal-card {
+    flex: 0 0 clamp(180px, 28vw, 220px);
+  }
+}
+@media (max-width: 680px) {
+  .flash-deals {
+    padding: 32px 16px 48px;
+  }
+  .flash-deals-hero {
+    border-radius: 16px;
+  }
+  .flash-deals-content {
+    padding: 24px 16px;
+  }
+  .flash-deals-title {
+    font-size: 1.75rem;
+  }
+  .flash-deals-subtitle {
+    font-size: 1.25rem;
+  }
+  .countdown-value {
+    min-width: 40px;
+    height: 48px;
+    font-size: 1.25rem;
+  }
+  .flash-deals-collage {
+    min-height: 260px;
+  }
+  .collage-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: repeat(6, 1fr);
+    gap: 6px;
+    padding: 6px;
+  }
+  .collage-info {
+    padding: 8px 10px;
+  }
+  .flash-deals-products-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .flash-deals-scroller {
+    gap: 10px;
+  }
+  .flash-deal-card {
+    flex: 0 0 clamp(160px, 85vw, 200px);
+  }
+}
+
 .brand-bar, .price-filter {
   display: flex;
   align-items: center;
