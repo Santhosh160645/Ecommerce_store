@@ -2152,9 +2152,12 @@ s { color: #94a3b8; }
   border: 1px solid transparent;
   border-radius: 6px;
   cursor: pointer;
+  color: #fff;
 }
 .amz-deliver svg { width: 18px; height: 18px; }
 .amz-deliver:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.05); }
+.amz-deliver small { color: #fff; }
+.amz-deliver strong { color: #fff; }
 .nav-search {
   display: flex;
   flex: 1;
@@ -2185,12 +2188,12 @@ s { color: #94a3b8; }
   color: #111827;
 }
 .nav-search button {
-  width: 50px;
+  width: 44px;
   flex-shrink: 0;
   border: 0;
   background: #7c3aed;
-  color: #111827;
-  font-size: 1.45rem;
+  color: #fff;
+  font-size: 1.1rem;
   cursor: pointer;
 }
 .nav-search:focus-within {
@@ -2222,12 +2225,15 @@ s { color: #94a3b8; }
 }
 .nav-bottom {
   display: flex;
+  justify-content: center;
   align-items: center;
   gap: 22px;
   padding: 8px clamp(16px, 3vw, 42px);
   background: #232f3e;
   overflow-x: auto;
   scrollbar-width: none;
+  max-width: 1500px;
+  margin: 0 auto;
 }
 .nav-bottom::-webkit-scrollbar {
   display: none;
