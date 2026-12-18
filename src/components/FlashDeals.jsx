@@ -2,20 +2,45 @@ import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 
-export default function FlashDeals({ products, onShowDeals }) {
+export default function FlashDeals({ products, onShowDeals, onAddToCart }) {
   const [timeLeft, setTimeLeft] = useState({ hours: 0, minutes: 0, seconds: 0 });
   const [scrollPosition, setScrollPosition] = useState(0);
+  const [promoEndTime, setPromoEndTime] = useState(null);
   const scrollerRef = useRef(null);
   const intervalRef = useRef(null);
   const isHoveredRef = useRef(false);
 
-  // Calculate time until end of current day (or next day at midnight)
+  // Calculate max discount from products for display
+  const maxDiscount = useMemo(() => {
+    const discounts = products.filter(p => p.discountPercentage > 0).map(p => p.discountPercentage);
+    return discounts.length > 0 ? Math.max(...discounts) : 0;
+  }, [products]);
+
+  // Initialize promo end time from localStorage or set to end of day
   useEffect(() => {
+    const stored = localStorage.getItem('flashDealsPromoEnd');
+    if (stored) {
+      const endTime = parseInt(stored, 10);
+      if (endTime > Date.now()) {
+        setPromoEndTime(endTime);
+        return;
+      }
+    }
+    // No valid stored time, set to end of day and store it
+    const endOfDay = new Date();
+    endOfDay.setHours(23, 59, 59, 999);
+    const endTime = endOfDay.getTime();
+    localStorage.setItem('flashDealsPromoEnd', String(endTime));
+    setPromoEndTime(endTime);
+  }, []);
+
+  // Calculate time left until promo end
+  useEffect(() => {
+    if (!promoEndTime) return;
+    
     const calculateTimeLeft = () => {
-      const now = new Date();
-      const endOfDay = new Date();
-      endOfDay.setHours(23, 59, 59, 999);
-      const diff = endOfDay.getTime() - now.getTime();
+      const now = Date.now();
+      const diff = promoEndTime - now;
       
       if (diff <= 0) {
         setTimeLeft({ hours: 0, minutes: 0, seconds: 0 });
@@ -32,7 +57,7 @@ export default function FlashDeals({ products, onShowDeals }) {
     calculateTimeLeft();
     const interval = setInterval(calculateTimeLeft, 1000);
     return () => clearInterval(interval);
-  }, []);
+  }, [promoEndTime]);
 
   // Auto-scroll functionality for product scroller
   const scrollNext = useCallback(() => {
@@ -84,7 +109,16 @@ export default function FlashDeals({ products, onShowDeals }) {
 
   const collageProducts = [...electronicsDeals, ...audioDeals, ...wearablesDeals].slice(0, 6);
 
-  const formatTime = (num) => String(num).padStart(2, '0');
+  const [now, setNow] = useState(() => Date.now());
+  
+  // Update now every second for countdown display
+  useEffect(() => {
+    const interval = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Only show countdown if we have a valid promo end time
+  const showCountdown = promoEndTime && promoEndTime > now;
 
   return (
     <section className="flash-deals" aria-label="Flash deals section">
@@ -97,7 +131,7 @@ export default function FlashDeals({ products, onShowDeals }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
           >
-            <span className="flash-label">LIMITED TIME DEALS</span>
+            <span className="flash-label">FLASH DEALS</span>
           </motion.div>
           <motion.h1
             className="flash-deals-title"
@@ -105,47 +139,51 @@ export default function FlashDeals({ products, onShowDeals }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2 }}
           >
-            ShopHub Flash Deals
+            Big Deals. Bigger Savings.
           </motion.h1>
-          <motion.p
-            className="flash-deals-subtitle"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.3 }}
-          >
-            Big deals. Bigger savings.
-          </motion.p>
+          {maxDiscount > 0 && (
+            <motion.p
+              className="flash-deals-max-discount"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.25 }}
+            >
+              Up to <strong>{maxDiscount}% off</strong> on selected products
+            </motion.p>
+          )}
           <motion.p
             className="flash-deals-desc"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
+            transition={{ delay: 0.3 }}
           >
             Explore exciting offers on your favourite products.
           </motion.p>
           
-          {/* Countdown Timer */}
-          <motion.div
-            className="flash-deals-countdown"
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 }}
-          >
-            <div className="countdown-label">Ends in</div>
-            <div className="countdown-timer">
-              <div className="countdown-unit">
-                <span className="countdown-value">{formatTime(timeLeft.hours)}</span>
-                <span className="countdown-separator">:</span>
+          {/* Countdown Timer - only if real promo end time exists */}
+          {showCountdown && (
+            <motion.div
+              className="flash-deals-countdown"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.5 }}
+            >
+              <div className="countdown-label">Ends in</div>
+              <div className="countdown-timer">
+                <div className="countdown-unit">
+                  <span className="countdown-value">{formatTime(timeLeft.hours)}</span>
+                  <span className="countdown-separator">:</span>
+                </div>
+                <div className="countdown-unit">
+                  <span className="countdown-value">{formatTime(timeLeft.minutes)}</span>
+                  <span className="countdown-separator">:</span>
+                </div>
+                <div className="countdown-unit">
+                  <span className="countdown-value">{formatTime(timeLeft.seconds)}</span>
+                </div>
               </div>
-              <div className="countdown-unit">
-                <span className="countdown-value">{formatTime(timeLeft.minutes)}</span>
-                <span className="countdown-separator">:</span>
-              </div>
-              <div className="countdown-unit">
-                <span className="countdown-value">{formatTime(timeLeft.seconds)}</span>
-              </div>
-            </div>
-          </motion.div>
+            </motion.div>
+          )}
 
           <motion.button
             className="flash-deals-cta"
@@ -156,7 +194,7 @@ export default function FlashDeals({ products, onShowDeals }) {
             whileTap={{ scale: 0.98 }}
             onClick={onShowDeals}
           >
-            Explore Deals <span aria-hidden="true">→</span>
+            Shop Flash Deals <span aria-hidden="true">→</span>
           </motion.button>
         </div>
 
@@ -225,6 +263,16 @@ export default function FlashDeals({ products, onShowDeals }) {
                 </div>
                 <div className="flash-deal-info">
                   <p className="flash-deal-title">{product.name}</p>
+                  {product.rating && (
+                    <div className="flash-deal-rating">
+                      <span className="amz-stars">
+                        {[...Array(5)].map((_, i) => (
+                          <span key={i} className={`amz-star ${i < Math.floor(product.rating) ? 'full' : i < product.rating ? 'half' : 'empty'}`}>★</span>
+                        ))}
+                      </span>
+                      <span className="rating-value">{product.rating.toFixed(1)}</span>
+                    </div>
+                  )}
                   <div className="flash-deal-price-row">
                     <span className="flash-deal-current-price">
                       ₹{product.price.toLocaleString('en-IN')}
@@ -238,6 +286,17 @@ export default function FlashDeals({ products, onShowDeals }) {
                   <div className="flash-deal-savings">
                     Save ₹{(product.oldPrice - product.price).toLocaleString('en-IN')}
                   </div>
+                  <button
+                    type="button"
+                    className="flash-deal-add-cart"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (onAddToCart) onAddToCart(product, 1);
+                    }}
+                  >
+                    Add to Cart
+                  </button>
                 </div>
               </Link>
             ))}

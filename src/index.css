@@ -688,6 +688,59 @@ main { max-width: 1160px; margin: 0 auto; padding: 38px 20px 72px; }
   transform: translateY(-2px);
   box-shadow: 0 12px 28px rgba(220, 38, 38, 0.45);
 }
+.flash-deals-max-discount {
+  font-size: 1rem;
+  color: #dc2626;
+  font-weight: 600;
+  margin: 0 0 16px;
+}
+.flash-deals-max-discount strong {
+  font-size: 1.25rem;
+  font-weight: 800;
+}
+.flash-deal-rating {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.flash-deal-rating .amz-stars {
+  display: flex;
+  gap: 2px;
+}
+.flash-deal-rating .amz-star {
+  font-size: 0.85rem;
+}
+.flash-deal-rating .amz-star.full { color: #a88734; }
+.flash-deal-rating .amz-star.half { color: #a88734; opacity: 0.6; }
+.flash-deal-rating .amz-star.empty { color: #cbd5e1; }
+.rating-value {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+.flash-deal-add-cart {
+  width: 100%;
+  padding: 10px 16px;
+  margin-top: 12px;
+  background: linear-gradient(135deg, #7c3aed, #a855f7);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+  box-shadow: 0 4px 12px rgba(124, 58, 237, 0.3);
+}
+.flash-deal-add-cart:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.4);
+  opacity: 0.95;
+}
+.flash-deal-add-cart:active {
+  transform: scale(0.98);
+}
 .flash-deals-collage {
   position: relative;
   height: 100%;
