@@ -9,6 +9,17 @@
 
 * { box-sizing: border-box; }
 
+/* Hide scrollbars globally */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 body {
   margin: 0;
   min-width: 320px;
@@ -2836,6 +2847,20 @@ s { color: #94a3b8; }
 .amz-deliver:hover { border-color: rgba(255,255,255,0.2); background: rgba(255,255,255,0.05); }
 .amz-deliver small { color: #fff; }
 .amz-deliver strong { color: #fff; }
+.deliver-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.deliver-text small {
+  font-size: 0.65rem;
+  font-weight: 500;
+  opacity: 0.85;
+}
+.deliver-text strong {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
 .nav-search {
   display: flex;
   flex: 1;

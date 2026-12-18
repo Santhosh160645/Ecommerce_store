@@ -324,7 +324,7 @@ export default function Navbar({
             onClick={() => onNavigate(user ? 'profile' : 'login')}
           >
             <PinIcon />
-            <span>
+            <span className="deliver-text">
               <small>{user ? `Deliver to ${firstName}` : 'Delivering to'}</small>
               <strong>India</strong>
             </span>
