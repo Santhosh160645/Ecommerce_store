@@ -15,7 +15,7 @@ import ToastCenter from './components/ToastCenter';
 import LaptopDetail from './components/LaptopDetail';
 import CustomerService from './components/CustomerService';
 import Hero from './components/Hero';
-import HotDeals from './components/HotDeals';
+import FlashDeals from './components/FlashDeals';
 
 const CART_KEY = 'shophub_cart';
 
@@ -293,12 +293,8 @@ export default function App() {
         onExplore={() => navigateTo('home')}
         onDeals={() => handleQuickCollection('deals')}
       />
-      <HotDeals
+      <FlashDeals
         products={products}
-        onSelectCategory={(cat) => {
-          setCategory(cat);
-          setDealsOnly(false);
-        }}
         onShowDeals={() => handleQuickCollection('deals')}
       />
 

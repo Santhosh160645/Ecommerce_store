@@ -1,9 +1,13 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 
 export default function FlashDeals({ products, onShowDeals }) {
   const [timeLeft, setTimeLeft] = useState({ hours: 0, minutes: 0, seconds: 0 });
+  const [scrollPosition, setScrollPosition] = useState(0);
+  const scrollerRef = useRef(null);
+  const intervalRef = useRef(null);
+  const isHoveredRef = useRef(false);
 
   // Calculate time until end of current day (or next day at midnight)
   useEffect(() => {
@@ -30,13 +34,40 @@ export default function FlashDeals({ products, onShowDeals }) {
     return () => clearInterval(interval);
   }, []);
 
+  // Auto-scroll functionality for product scroller
+  const scrollNext = useCallback(() => {
+    if (!scrollerRef.current || isHoveredRef.current) return;
+    const scroller = scrollerRef.current;
+    const cardWidth = 256; // card width + gap
+    const maxScroll = scroller.scrollWidth - scroller.clientWidth;
+    const nextPosition = Math.min(scrollPosition + cardWidth, maxScroll);
+    
+    if (nextPosition >= maxScroll) {
+      // Reset to start for infinite loop effect
+      scroller.scrollTo({ left: 0, behavior: 'smooth' });
+      setScrollPosition(0);
+    } else {
+      scroller.scrollTo({ left: nextPosition, behavior: 'smooth' });
+      setScrollPosition(nextPosition);
+    }
+  }, [scrollPosition]);
+
+  // Set up auto-scroll interval
+  useEffect(() => {
+    intervalRef.current = setInterval(scrollNext, 3000); // Scroll every 3 seconds
+    return () => clearInterval(intervalRef.current);
+  }, [scrollNext]);
+
+  const handleMouseEnter = () => { isHoveredRef.current = true; };
+  const handleMouseLeave = () => { isHoveredRef.current = false; };
+
   // Get actual discounted products from the app data
   const dealProducts = useMemo(
     () =>
       [...products]
         .filter((p) => p.discountPercentage > 0)
         .sort((a, b) => b.discountPercentage - a.discountPercentage)
-        .slice(0, 8),
+        .slice(0, 12),
     [products]
   );
 
@@ -165,7 +196,7 @@ export default function FlashDeals({ products, onShowDeals }) {
         </motion.div>
       </div>
 
-      {/* Horizontal Row of Discounted Products */}
+      {/* Horizontal Row of Discounted Products - Auto Slideshow */}
       {dealProducts.length > 0 && (
         <div className="flash-deals-products">
           <div className="flash-deals-products-header">
@@ -174,7 +205,12 @@ export default function FlashDeals({ products, onShowDeals }) {
               View all deals <span aria-hidden="true">→</span>
             </button>
           </div>
-          <div className="flash-deals-scroller">
+          <div 
+            ref={scrollerRef}
+            className="flash-deals-scroller"
+            onMouseEnter={handleMouseEnter}
+            onMouseLeave={handleMouseLeave}
+          >
             {dealProducts.map((product) => (
               <Link
                 key={product.id}
