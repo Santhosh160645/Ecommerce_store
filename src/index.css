@@ -2425,11 +2425,51 @@ s { color: #94a3b8; }
   color: #fff;
 }
 .nav-icon-link {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 10px;
   color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+.nav-icon-link svg {
+  width: 22px;
+  height: 22px;
+  stroke: #fff;
+  transition: stroke 0.2s ease;
 }
 .nav-icon-link:hover {
-  color: #7c3aed;
+  border-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.15);
+}
+.nav-icon-link:hover svg {
+  stroke: #a855f7;
+}
+.nav-icon-link .amz-cart-label {
+  font-size: 0.7rem;
+  line-height: 1;
+}
+.nav-icon-link .amz-cart-icon-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.nav-icon-link .amz-cart-icon-wrap b {
+  font-size: 0.7rem;
+  background: #7c3aed;
+  color: #fff;
+  padding: 1px 5px;
+  border-radius: 999px;
+  min-width: 16px;
+  text-align: center;
 }
 .nav-actions .link-btn {
   color: #fff;
@@ -2448,8 +2488,8 @@ s { color: #94a3b8; }
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 22px;
-  padding: 8px clamp(16px, 3vw, 42px);
+  gap: 12px;
+  padding: 10px clamp(16px, 3vw, 42px);
   background: #232f3e;
   overflow-x: auto;
   scrollbar-width: none;
@@ -2459,13 +2499,38 @@ s { color: #94a3b8; }
 .nav-bottom::-webkit-scrollbar {
   display: none;
 }
-.nav-bottom .link-btn {
+.nav-icon-btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 10px;
   color: #fff;
-  font-size: 0.88rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.2s ease;
 }
-.nav-bottom .link-btn:hover {
-  color: #7c3aed;
+.nav-icon-btn svg {
+  width: 22px;
+  height: 22px;
+  stroke: #fff;
+  transition: stroke 0.2s ease;
+}
+.nav-icon-btn:hover {
+  border-color: #7c3aed;
+  background: rgba(124, 58, 237, 0.15);
+}
+.nav-icon-btn:hover svg {
+  stroke: #a855f7;
+}
+.nav-icon-btn span {
+  font-size: 0.7rem;
+  line-height: 1;
 }
 
 main {

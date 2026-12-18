@@ -29,6 +29,45 @@ function SearchIcon() {
   );
 }
 
+function MenuIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <line x1="3" y1="6" x2="21" y2="6" />
+      <line x1="3" y1="12" x2="21" y2="12" />
+      <line x1="3" y1="18" x2="21" y2="18" />
+    </svg>
+  );
+}
+
+function HelpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  );
+}
+
+function DealsIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3" />
+      <path d="M21 16v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3" />
+      <path d="M4 12h16" />
+      <path d="M12 4v16" />
+    </svg>
+  );
+}
+
+function BestSellersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+    </svg>
+  );
+}
+
 export default function Navbar({
   user,
   cartCount,
@@ -277,61 +316,82 @@ export default function Navbar({
         <div className="nav-bottom">
           <motion.button
             type="button"
-            className="link-btn amz-all-btn"
+            className="nav-icon-btn"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={onOpenAllMenu}
+            aria-label="All categories"
           >
-            ☰ All
+            <MenuIcon />
+            <span>All</span>
           </motion.button>
           <motion.button
             type="button"
-            className="link-btn"
+            className="nav-icon-btn"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => onQuickCollection?.('all')}
+            aria-label="All products"
           >
-            All Products
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="7" height="7" />
+              <rect x="14" y="3" width="7" height="7" />
+              <rect x="3" y="14" width="7" height="7" />
+              <rect x="14" y="14" width="7" height="7" />
+            </svg>
+            <span>All Products</span>
           </motion.button>
           <motion.button
             type="button"
-            className="link-btn"
+            className="nav-icon-btn"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => onQuickCollection?.('deals')}
+            aria-label="Today's deals"
           >
-            Today’s Deals
+            <DealsIcon />
+            <span>Deals</span>
           </motion.button>
           <motion.button
             type="button"
-            className="link-btn"
+            className="nav-icon-btn"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => onQuickCollection?.('top-rated')}
+            aria-label="Best sellers"
           >
-            Best Sellers
+            <BestSellersIcon />
+            <span>Best Sellers</span>
           </motion.button>
           {fallbackDepartments.map((cat) => (
             <motion.button
               key={cat}
               type="button"
-              className="link-btn"
+              className="nav-icon-btn"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
               style={{ textTransform: 'capitalize' }}
               onClick={() => onCategorySelect?.(cat)}
+              aria-label={formatCategoryLabel(cat)}
             >
-              {formatCategoryLabel(cat)}
+              <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2L2 7l10 5 10-5-10-5z" />
+                <path d="M2 17l10 5 10-5" />
+                <path d="M2 12l10 5 10-5" />
+              </svg>
+              <span>{formatCategoryLabel(cat)}</span>
             </motion.button>
           ))}
           <motion.button
             type="button"
-            className="link-btn"
+            className="nav-icon-btn"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
             onClick={() => onNavigate('help')}
+            aria-label="Customer service"
           >
-            Customer Service
+            <HelpIcon />
+            <span>Support</span>
           </motion.button>
         </div>
       </motion.div>
