@@ -626,10 +626,7 @@ main { max-width: 1160px; margin: 0 auto; padding: 38px 20px 72px; }
   transition: transform 180ms ease, box-shadow 180ms ease;
 }
 .card-img { display: block; position: relative; background: #f8fafc; }
-.card-img img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
-.card:hover { transform: translateY(-5px); box-shadow: 0 22px 42px rgba(15, 23, 42, 0.12); }
-.card-img { display: block; position: relative; background: #f8fafc; }
-.card-img img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block; }
+.card-img img { width: 100%; aspect-ratio: 3 / 4; object-fit: contain; display: block; }
 
 /* Amazon star rating colors */
 .amz-stars { color: #a88734; line-height: 1; }
@@ -2613,7 +2610,8 @@ main {
     transform: none;
   }
   .card-img img {
-    aspect-ratio: 16 / 10;
+    aspect-ratio: 3 / 4;
+    object-fit: contain;
   }
   .badge {
     top: 8px;
