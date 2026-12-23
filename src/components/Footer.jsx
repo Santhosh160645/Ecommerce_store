@@ -50,8 +50,8 @@ export default function Footer({ onNavigate, onQuickCollection, onGoOrders }) {
         <div className="footer-col">
           <h3>Make Money with Us</h3>
           <ul className="footer-links">
-            <li><button type="button" className="amz-footer-link">Sell on ShopHub</button></li>
-            <li><button type="button" className="amz-footer-link">Become a Seller</button></li>
+            <li><button type="button" className="amz-footer-link" onClick={() => onNavigate?.('seller')}>Sell on ShopHub</button></li>
+            <li><button type="button" className="amz-footer-link" onClick={() => onNavigate?.('seller')}>Become a Seller</button></li>
             <li><button type="button" className="amz-footer-link">Affiliate Program</button></li>
             <li><button type="button" className="amz-footer-link">Advertise Products</button></li>
           </ul>

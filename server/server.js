@@ -4,13 +4,15 @@ const cors = require('cors');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { createClient } = require('@supabase/supabase-js');
+const nodemailer = require('nodemailer');
 
 const app = express();
 app.disable('x-powered-by');
 app.use(helmet());
-app.use(express.json({ limit: '10kb' }));
+app.use(express.json({ limit: '5mb' }));
 
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
   .split(',')
@@ -20,6 +22,8 @@ const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173')
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    const localhostMatch = /^http:\/\/localhost:\d+$/.test(origin);
+    if (localhostMatch) return callback(null, true);
     callback(new Error('Origin is not allowed by CORS.'));
   },
 }));
@@ -33,6 +37,13 @@ const supabase = createClient(
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+});
+
+const passwordResetLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
   standardHeaders: 'draft-8',
   legacyHeaders: false,
 });
@@ -82,16 +93,55 @@ const requireAdmin = async (req, res, next) => {
   try {
     const { data, error } = await supabase
       .from('users')
-      .select('is_admin')
+      .select('is_admin, role')
       .eq('phone', req.user.phone)
       .maybeSingle();
 
-    if (error || !data?.is_admin) {
+    if (error || !data || (data.role !== 'admin' && !data.is_admin)) {
       return res.status(403).json({ error: 'Administrator access is required.' });
     }
     next();
   } catch {
     res.status(500).json({ error: 'Unable to verify administrator access.' });
+  }
+};
+
+const requireSeller = async (req, res, next) => {
+  try {
+    const { data: profile } = await supabase
+      .from('seller_profiles')
+      .select('status')
+      .eq('user_phone', req.user.phone)
+      .maybeSingle();
+
+    if (!profile) {
+      return res.status(403).json({ error: 'Seller access is required.' });
+    }
+    if (profile.status !== 'approved') {
+      return res.status(403).json({
+        error: 'Seller account is not approved yet. Status: ' + (profile.status || 'pending'),
+      });
+    }
+    next();
+  } catch {
+    res.status(500).json({ error: 'Unable to verify seller access.' });
+  }
+};
+
+const requireSellerOrPending = async (req, res, next) => {
+  try {
+    const { data: profile } = await supabase
+      .from('seller_profiles')
+      .select('status')
+      .eq('user_phone', req.user.phone)
+      .maybeSingle();
+
+    if (!profile) {
+      return res.status(403).json({ error: 'Seller access is required.' });
+    }
+    next();
+  } catch {
+    res.status(500).json({ error: 'Unable to verify seller access.' });
   }
 };
 
@@ -108,6 +158,8 @@ const createToken = (user) =>
       phone: user.phone,
       email: user.email,
       is_admin: Boolean(user.is_admin),
+      role: user.role || 'customer',
+      seller_status: user.seller_status || null,
     },
     process.env.JWT_SECRET,
     { expiresIn: process.env.JWT_EXPIRES_IN || '8h' }
@@ -118,6 +170,221 @@ const publicUser = (user) => ({
   phone: user.phone,
   email: user.email,
   is_admin: Boolean(user.is_admin),
+  role: user.role || 'customer',
+  seller_status: user.seller_status || null,
+});
+
+const getFrontendUrl = () =>
+  String(process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim();
+
+const findSupabaseAuthUser = async (email) => {
+  let page = 1;
+  do {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    const found = (data?.users || []).find(
+      (user) => String(user.email || '').toLowerCase() === email
+    );
+    if (found) return found;
+    if (!data?.users || data.users.length < 1000) return null;
+    page += 1;
+  } while (page <= 10);
+  return null;
+};
+
+const ensureSupabaseAuthUser = async (email) => {
+  const existing = await findSupabaseAuthUser(email);
+  if (existing) return existing;
+
+  const password = `${crypto.randomBytes(24).toString('base64url')}Aa1!`;
+  const { data, error } = await supabase.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  if (error) {
+    const raced = await findSupabaseAuthUser(email);
+    if (raced) return raced;
+    throw error;
+  }
+  return data.user;
+};
+
+const createMailTransport = () => {
+  const host = process.env.SMTP_HOST;
+  if (!host || !process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
+  const port = Number(process.env.SMTP_PORT || 465);
+  const secure = process.env.SMTP_SECURE
+    ? process.env.SMTP_SECURE === 'true'
+    : port === 465;
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: process.env.SMTP_USER
+      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+      : undefined,
+  });
+};
+
+const mailTransport = createMailTransport();
+
+const issueResetToken = (email) =>
+  jwt.sign(
+    { purpose: 'password_reset', email },
+    process.env.RESET_TOKEN_SECRET || process.env.JWT_SECRET,
+    { expiresIn: '1h' }
+  );
+
+const verifyResetToken = (token) => {
+  try {
+    const payload = jwt.verify(
+      token,
+      process.env.RESET_TOKEN_SECRET || process.env.JWT_SECRET
+    );
+    if (payload?.purpose !== 'password_reset' || !payload?.email) return null;
+    return String(payload.email).toLowerCase();
+  } catch {
+    return null;
+  }
+};
+
+const resolveFrontendUrl = (req) => {
+  const origin = req?.get?.('origin');
+  if (origin && (allowedOrigins.includes(origin) || /^http:\/\/localhost:\d+$/.test(origin))) {
+    return origin;
+  }
+  return String(process.env.FRONTEND_URL || 'http://localhost:5173').split(',')[0].trim();
+};
+
+const sendPasswordResetEmail = async (email, resetLink) => {
+  if (!mailTransport) {
+    if (process.env.SMTP_DEV_LOG === 'true') {
+      console.warn(`[SMTP not configured] Password reset link for ${email}:\n${resetLink}`);
+      return true;
+    }
+    return false;
+  }
+  await mailTransport.sendMail({
+    from: process.env.SMTP_FROM || (process.env.SMTP_USER ? `"ShopHub" <${process.env.SMTP_USER}>` : undefined),
+    to: email,
+    subject: 'Reset your ShopHub password',
+    text: `Use this link to reset your ShopHub password (valid for 1 hour):\n\n${resetLink}\n\nIf you did not request this, you can ignore this email.`,
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px">
+        <h2 style="color:#111">Reset your ShopHub password</h2>
+        <p>Use the button below to choose a new password. This link is valid for 1 hour.</p>
+        <p style="text-align:center;margin:28px 0">
+          <a href="${resetLink}" style="background:#111;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;display:inline-block">Reset password</a>
+        </p>
+        <p style="color:#555;font-size:13px">If you did not request this, you can ignore this email.</p>
+      </div>
+    `,
+  });
+  return true;
+};
+
+app.post('/api/auth/forgot-password', passwordResetLimiter, async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  if (!isGmailAddress(email)) {
+    return res.status(400).json({ error: 'Enter a valid Gmail address ending in @gmail.com.' });
+  }
+
+  try {
+    const { data: user } = await supabase
+      .from('users')
+      .select('phone, email')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (user) {
+      await ensureSupabaseAuthUser(email);
+      const token = issueResetToken(email);
+      const resetLink = `${resolveFrontendUrl(req)}/reset-password#access_token=${encodeURIComponent(token)}`;
+      const sent = await sendPasswordResetEmail(email, resetLink);
+      if (!sent) {
+        return res.status(502).json({
+          error: 'Email delivery is not configured. Set SMTP_HOST/SMTP_USER/SMTP_PASS in server/.env and restart the server.',
+        });
+      }
+    }
+
+    res.json({
+      ok: true,
+      message: 'If an account exists for that Gmail address, we have sent a password reset link.',
+    });
+  } catch (error) {
+    console.warn('Password reset email failed:', error.message);
+    return res.status(502).json({
+      error: 'We could not send the reset email right now. Please try again.',
+    });
+  }
+});
+
+app.post('/api/auth/reset-password', passwordResetLimiter, async (req, res) => {
+  const accessToken = String(req.body.accessToken || '');
+  const newPassword = String(req.body.password || '');
+
+  if (!accessToken) {
+    return res.status(400).json({
+      error: 'This reset link is invalid or has expired. Please request a new reset link.',
+    });
+  }
+  if (!isStrongPassword(newPassword)) {
+    return res.status(400).json({
+      error: 'Password needs 8+ characters with uppercase, lowercase, a number and a special character.',
+    });
+  }
+
+  const email = verifyResetToken(accessToken);
+  if (!email) {
+    return res.status(400).json({
+      error: 'This reset link is invalid or has expired. Please request a new reset link.',
+    });
+  }
+
+  try {
+    const { data: user } = await supabase
+      .from('users')
+      .select('phone, email')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (!user) {
+      return res.status(400).json({
+        error: 'This reset link is invalid or has expired. Please request a new reset link.',
+      });
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const { error: updateError } = await supabase
+      .from('users')
+      .update({ password_hash: passwordHash })
+      .eq('phone', user.phone);
+
+    if (updateError) {
+      console.warn('Custom password update failed:', updateError.message);
+      return res.status(500).json({ error: 'Unable to update the password. Please try again.' });
+    }
+
+    const authUser = await findSupabaseAuthUser(email);
+    if (authUser) {
+      const { error: authError } = await supabase.auth.admin.updateUserById(authUser.id, {
+        password: newPassword,
+      });
+      if (authError) {
+        console.warn('Supabase auth password update failed:', authError.message);
+      }
+    }
+
+    res.json({
+      ok: true,
+      message: 'Your password has been updated. You can log in with your new password.',
+    });
+  } catch (error) {
+    console.warn('Password reset failed:', error.message);
+    return res.status(500).json({ error: 'Unable to update the password. Please try again.' });
+  }
 });
 
 app.get('/api/health', async (req, res) => {
@@ -134,7 +401,7 @@ app.get('/api/health', async (req, res) => {
 app.get('/api/laptops', async (req, res) => {
   const { data, error } = await supabase
     .from('laptops')
-    .select('id, brand, name, price, old_price, description, processor, ram, storage, screen, graphics, battery, os, weight, image_url, rating, stock, purchase_count, use_type, image, discount_percentage, coupon, shipping_information, return_policy, warranty_information, sku, availability_status, dimensions, variants, bank_offers, material, recommended_uses, shape, care_instructions, included_components, about_bullets')
+    .select('id, brand, name, price, old_price, description, processor, ram, storage, screen, graphics, battery, os, weight, image_url, rating, stock, purchase_count, use_type, image, discount_percentage, coupon, shipping_information, return_policy, warranty_information, sku, availability_status, dimensions, variants, bank_offers, material, recommended_uses, shape, care_instructions, included_components, about_bullets, is_featured, best_seller, low_stock_threshold')
     .order('rating', { ascending: false });
 
   if (error) {
@@ -180,6 +447,9 @@ app.get('/api/laptops', async (req, res) => {
       careInstructions: laptop.care_instructions,
       includedComponents: laptop.included_components,
       aboutBullets: laptop.about_bullets || [],
+      isFeatured: laptop.is_featured,
+      bestSeller: laptop.best_seller,
+      lowStockThreshold: laptop.low_stock_threshold,
     })),
   });
 });
@@ -187,7 +457,7 @@ app.get('/api/laptops', async (req, res) => {
 app.get('/api/laptops/:id', async (req, res) => {
   const { data, error } = await supabase
     .from('laptops')
-    .select('id, brand, name, price, old_price, description, processor, ram, storage, screen, graphics, battery, os, weight, image_url, rating, stock, purchase_count, use_type, image, discount_percentage, coupon, shipping_information, return_policy, warranty_information, sku, availability_status, dimensions, variants, bank_offers, material, recommended_uses, shape, care_instructions, included_components, about_bullets')
+    .select('id, brand, name, price, old_price, description, processor, ram, storage, screen, graphics, battery, os, weight, image_url, rating, stock, purchase_count, use_type, image, discount_percentage, coupon, shipping_information, return_policy, warranty_information, sku, availability_status, dimensions, variants, bank_offers, material, recommended_uses, shape, care_instructions, included_components, about_bullets, is_featured, best_seller, low_stock_threshold')
     .eq('id', req.params.id)
     .maybeSingle();
 
@@ -247,6 +517,9 @@ app.get('/api/laptops/:id', async (req, res) => {
       careInstructions: data.care_instructions,
       includedComponents: data.included_components,
       aboutBullets: data.about_bullets || [],
+      isFeatured: data.is_featured,
+      bestSeller: data.best_seller,
+      lowStockThreshold: data.low_stock_threshold,
     },
   });
 });
@@ -265,13 +538,40 @@ app.post('/api/laptops', authenticate, requireAdmin, async (req, res) => {
       name: laptop.name,
       price: laptop.price,
       old_price: laptop.oldPrice,
+      description: laptop.description || '',
       processor: laptop.processor,
       ram: laptop.ram,
       storage: laptop.storage,
       screen: laptop.screen,
+      graphics: laptop.graphics || '',
+      battery: laptop.battery || '',
+      os: laptop.os || '',
+      weight: laptop.weight || '',
+      image_url: laptop.imageUrl || laptop.image || '',
+      image: laptop.image || '',
       rating: laptop.rating,
+      stock: Number(laptop.stock ?? 0),
+      purchase_count: Number(laptop.purchaseCount ?? 0),
       use_type: laptop.use,
-      image: laptop.image,
+      discount_percentage: Number(laptop.discountPercentage ?? 0),
+      coupon: laptop.coupon || '',
+      shipping_information: laptop.shippingInformation || '',
+      return_policy: laptop.returnPolicy || '',
+      warranty_information: laptop.warrantyInformation || '',
+      sku: laptop.sku || '',
+      availability_status: laptop.availabilityStatus || 'In Stock',
+      dimensions: laptop.dimensions || '',
+      variants: laptop.variants || [],
+      bank_offers: laptop.bankOffers || [],
+      material: laptop.material || '',
+      recommended_uses: laptop.recommendedUses || '',
+      shape: laptop.shape || '',
+      care_instructions: laptop.careInstructions || '',
+      included_components: laptop.includedComponents || '',
+      about_bullets: laptop.aboutBullets || [],
+      is_featured: Boolean(laptop.isFeatured),
+      best_seller: Boolean(laptop.bestSeller),
+      low_stock_threshold: Number(laptop.lowStockThreshold ?? 5),
     })
     .select('id')
     .single();
@@ -279,8 +579,37 @@ app.post('/api/laptops', authenticate, requireAdmin, async (req, res) => {
   if (error) {
     return res.status(400).json({ error: 'Unable to create the laptop.' });
   }
+  await replaceLaptopImages(id, laptop.images || []);
   res.status(201).json({ laptop: data });
 });
+
+const replaceLaptopImages = async (laptopId, images) => {
+  if (!Array.isArray(images) || images.length === 0) return;
+  const { error } = await supabase
+    .from('laptop_images')
+    .delete()
+    .eq('laptop_id', laptopId);
+  if (error) return;
+  const rows = images.map((url) => ({ laptop_id: laptopId, image_url: url }));
+  await supabase.from('laptop_images').insert(rows);
+};
+
+const uploadImageBase64 = async (dataUrl) => {
+  const match = /^data:(image\/(jpeg|jpg|png|webp));base64,(.+)$/i.exec(String(dataUrl || ''));
+  if (!match) return null;
+  const buffer = Buffer.from(match[3], 'base64');
+  if (buffer.length > 4 * 1024 * 1024) {
+    throw new Error('Image too large (max 4MB).');
+  }
+  const ext = match[2].toLowerCase() === 'jpg' ? 'jpg' : match[2].toLowerCase();
+  const fileName = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+  const { error } = await supabase.storage
+    .from('product-images')
+    .upload(fileName, buffer, { contentType: match[1], upsert: false });
+  if (error) throw new Error(`Image upload failed: ${error.message}`);
+  const { data } = supabase.storage.from('product-images').getPublicUrl(fileName);
+  return data.publicUrl;
+};
 
 app.patch('/api/laptops/:id', authenticate, requireAdmin, async (req, res) => {
   const laptop = req.body;
@@ -292,13 +621,40 @@ app.patch('/api/laptops/:id', authenticate, requireAdmin, async (req, res) => {
     name: laptop.name,
     price: laptop.price,
     old_price: laptop.oldPrice,
+    description: laptop.description || '',
     processor: laptop.processor,
     ram: laptop.ram,
     storage: laptop.storage,
     screen: laptop.screen,
+    graphics: laptop.graphics || '',
+    battery: laptop.battery || '',
+    os: laptop.os || '',
+    weight: laptop.weight || '',
+    image_url: laptop.imageUrl || laptop.image || '',
+    image: laptop.image || '',
     rating: laptop.rating,
+    stock: Number(laptop.stock ?? 0),
+    purchase_count: Number(laptop.purchaseCount ?? 0),
     use_type: laptop.use,
-    image: laptop.image,
+    discount_percentage: Number(laptop.discountPercentage ?? 0),
+    coupon: laptop.coupon || '',
+    shipping_information: laptop.shippingInformation || '',
+    return_policy: laptop.returnPolicy || '',
+    warranty_information: laptop.warrantyInformation || '',
+    sku: laptop.sku || '',
+    availability_status: laptop.availabilityStatus || 'In Stock',
+    dimensions: laptop.dimensions || '',
+    variants: laptop.variants || [],
+    bank_offers: laptop.bankOffers || [],
+    material: laptop.material || '',
+    recommended_uses: laptop.recommendedUses || '',
+    shape: laptop.shape || '',
+    care_instructions: laptop.careInstructions || '',
+    included_components: laptop.includedComponents || '',
+    about_bullets: laptop.aboutBullets || [],
+    is_featured: Boolean(laptop.isFeatured),
+    best_seller: Boolean(laptop.bestSeller),
+    low_stock_threshold: Number(laptop.lowStockThreshold ?? 5),
   };
   const { data, error } = await supabase
     .from('laptops')
@@ -313,6 +669,7 @@ app.patch('/api/laptops/:id', authenticate, requireAdmin, async (req, res) => {
   if (!data) {
     return res.status(404).json({ error: 'Laptop not found.' });
   }
+  await replaceLaptopImages(req.params.id, laptop.images || []);
   res.json({ laptop: data });
 });
 
@@ -389,6 +746,542 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
     user: publicUser(data),
     token: createToken(data),
   });
+});
+
+app.post('/api/auth/seller-register', authLimiter, async (req, res) => {
+  const {
+    name, phone, email, password,
+    store_name, store_description, business_category,
+    business_address, city, state, postal_code,
+    store_logo, business_website, registration_details,
+  } = req.body;
+
+  if (
+    !name || !isPhone(phone) || !isGmailAddress(email) || !isStrongPassword(password)
+  ) {
+    return res.status(400).json({
+      error: 'Provide a valid name, phone, Gmail address and strong password.',
+    });
+  }
+  if (!store_name || !store_name.trim()) {
+    return res.status(400).json({ error: 'Store name is required.' });
+  }
+
+  const normalizedEmail = email.trim().toLowerCase();
+  const normalizedStoreSlug = String(store_name || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60) || 'store';
+
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  const { data: existingByPhone, error: phoneError } = await supabase
+    .from('users')
+    .select('phone')
+    .eq('phone', phone)
+    .maybeSingle();
+
+  if (phoneError) {
+    return res.status(500).json({ error: 'Unable to verify account availability.' });
+  }
+
+  const { data: existingByEmail, error: emailError } = await supabase
+    .from('users')
+    .select('email')
+    .eq('email', normalizedEmail)
+    .maybeSingle();
+
+  if (emailError) {
+    return res.status(500).json({ error: 'Unable to verify account availability.' });
+  }
+
+  if (existingByPhone || existingByEmail) {
+    return res.status(409).json({ error: 'Phone or Gmail address is already registered.' });
+  }
+
+  const { data: user, error: insertError } = await supabase
+    .from('users')
+    .insert({
+      name: name.trim(),
+      phone,
+      email: normalizedEmail,
+      password_hash: passwordHash,
+    })
+    .select('name, phone, email')
+    .single();
+
+  if (insertError) {
+    if (insertError.code === '23505') {
+      return res.status(409).json({ error: 'Phone or Gmail address is already registered.' });
+    }
+    return res.status(500).json({ error: 'Unable to register seller account.' });
+  }
+
+  const { error: profileError } = await supabase
+    .from('seller_profiles')
+    .insert({
+      user_phone: user.phone,
+      store_name: store_name.trim(),
+      store_slug: normalizedStoreSlug,
+      store_description: store_description || '',
+      business_category: business_category || '',
+      business_address: business_address || '',
+      city: city || '',
+      state: state || '',
+      postal_code: postal_code || '',
+      store_logo: store_logo || '',
+      business_website: business_website || '',
+      registration_details: registration_details || '',
+      status: 'pending',
+    });
+
+  if (profileError) {
+    await supabase.from('users').delete().eq('phone', user.phone);
+    return res.status(500).json({ error: 'Unable to create seller profile.' });
+  }
+
+  res.status(201).json({
+    user: publicUser(user),
+    token: createToken(user),
+    message: 'Seller application submitted. It is pending admin approval.',
+  });
+});
+
+app.post('/api/auth/seller-login', authLimiter, async (req, res) => {
+  const { email, password } = req.body;
+  if (!isGmailAddress(email) || typeof password !== 'string') {
+    return res.status(400).json({ error: 'A valid Gmail address and password are required.' });
+  }
+
+  const { data, error } = await supabase
+    .from('users')
+    .select('name, phone, email, password_hash')
+    .eq('email', email.trim().toLowerCase())
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(401).json({ error: 'Seller account not found.' });
+  }
+  if (!(await bcrypt.compare(password, data.password_hash))) {
+    return res.status(401).json({ error: 'Seller email or password is incorrect.' });
+  }
+
+  // Verify this user has a seller profile
+  const { data: profile } = await supabase
+    .from('seller_profiles')
+    .select('status')
+    .eq('user_phone', data.phone)
+    .maybeSingle();
+
+  if (!profile) {
+    return res.status(401).json({ error: 'Seller profile not found. Please register as a seller first.' });
+  }
+
+  res.json({
+    user: publicUser({ ...data, role: 'seller', seller_status: profile.status || 'pending' }),
+    token: createToken({ ...data, role: 'seller', seller_status: profile.status || 'pending' }),
+    message: profile.status === 'approved'
+      ? 'Welcome back.'
+      : 'Your seller application is pending approval. You can update your store profile.',
+  });
+});
+
+app.get('/api/seller/profile', authenticate, requireSellerOrPending, async (req, res) => {
+  const { data: user, error: userError } = await supabase
+    .from('users')
+    .select('name, phone, email')
+    .eq('phone', req.user.phone)
+    .maybeSingle();
+
+  if (userError || !user) {
+    return res.status(404).json({ error: 'Seller not found.' });
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from('seller_profiles')
+    .select('*')
+    .eq('user_phone', req.user.phone)
+    .maybeSingle();
+
+  if (profileError) {
+    return res.status(500).json({ error: 'Unable to load seller profile.' });
+  }
+
+  res.json({
+    user: { ...publicUser(user), role: 'seller', seller_status: null },
+    profile: profile || null,
+  });
+});
+
+app.patch('/api/seller/profile', authenticate, requireSellerOrPending, async (req, res) => {
+  const {
+    store_name, store_description, business_category,
+    business_address, city, state, postal_code,
+    store_logo, business_website, registration_details,
+  } = req.body;
+
+  const updates = {};
+  if (store_name !== undefined) updates.store_name = String(store_name || '').trim();
+  if (store_description !== undefined) updates.store_description = String(store_description || '');
+  if (business_category !== undefined) updates.business_category = String(business_category || '');
+  if (business_address !== undefined) updates.business_address = String(business_address || '');
+  if (city !== undefined) updates.city = String(city || '');
+  if (state !== undefined) updates.state = String(state || '');
+  if (postal_code !== undefined) updates.postal_code = String(postal_code || '');
+  if (store_logo !== undefined) updates.store_logo = String(store_logo || '');
+  if (business_website !== undefined) updates.business_website = String(business_website || '');
+  if (registration_details !== undefined) updates.registration_details = String(registration_details || '');
+  updates.updated_at = new Date().toISOString();
+
+  if (updates.store_name) {
+    const slug = String(updates.store_name)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'store';
+    updates.store_slug = slug;
+  }
+
+  const { data, error } = await supabase
+    .from('seller_profiles')
+    .upsert({
+      user_phone: req.user.phone,
+      ...updates,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'Store name or slug already exists.' });
+    }
+    return res.status(500).json({ error: 'Unable to update seller profile.' });
+  }
+
+  res.json({ profile: data, message: 'Seller profile updated.' });
+});
+
+// Seller: Dashboard stats
+app.get('/api/seller/dashboard', authenticate, requireSellerOrPending, async (req, res) => {
+  const sellerPhone = req.user.phone;
+
+  const { data: sellerOrders, error: ordersError } = await supabase
+    .from('orders')
+    .select('id, total, status, date')
+    .eq('phone', sellerPhone);
+
+  const totalRevenue = sellerOrders?.reduce((sum, o) => sum + Number(o.total || 0), 0) || 0;
+  const totalOrders = sellerOrders?.length || 0;
+  const pendingOrders = sellerOrders?.filter((o) => o.status === 'Placed').length || 0;
+  const deliveredOrders = sellerOrders?.filter((o) => o.status === 'Delivered').length || 0;
+  const cancelledOrders = sellerOrders?.filter((o) => o.status === 'Cancelled').length || 0;
+
+  const { data: sellerProducts } = await supabase
+    .from('laptops')
+    .select('id, stock, low_stock_threshold')
+    .eq('seller_phone', sellerPhone);
+
+  const totalProducts = sellerProducts?.length || 0;
+  const lowStockItems = (sellerProducts || []).filter((p) => {
+    const stock = Number(p.stock ?? 0);
+    const threshold = Number(p.low_stock_threshold ?? 5);
+    return stock === 0 || stock <= threshold;
+  }).length;
+
+  const { data: lowStockList } = await supabase
+    .from('laptops')
+    .select('id, name, sku, stock, low_stock_threshold')
+    .eq('seller_phone', sellerPhone)
+    .lte('stock', 5);
+
+  res.json({
+    totalRevenue,
+    totalOrders,
+    totalProducts,
+    pendingOrders,
+    deliveredOrders,
+    cancelledOrders,
+    lowStockItems,
+    lowStockItemsList: lowStockList || [],
+    revenueDelta: '+0%',
+    ordersDelta: '+0%',
+    productsDelta: '+0%',
+  });
+});
+
+// Seller: Analytics (sales trend)
+app.get('/api/seller/analytics', authenticate, requireSellerOrPending, async (req, res) => {
+  const sellerPhone = req.user.phone;
+
+  const { data: orders } = await supabase
+    .from('orders')
+    .select('id, total, date')
+    .eq('phone', sellerPhone)
+    .order('date', { ascending: false });
+
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  const revenueByDay = {};
+  (orders || []).forEach((o) => {
+    if (new Date(o.date) >= thirtyDaysAgo) {
+      const day = o.date.split('T')[0];
+      revenueByDay[day] = (revenueByDay[day] || 0) + Number(o.total || 0);
+    }
+  });
+
+  const salesTrend = Object.entries(revenueByDay).map(([date, revenue]) => ({
+    date,
+    revenue,
+  }));
+
+  res.json({ salesTrend });
+});
+
+// Seller: Orders
+app.get('/api/seller/orders', authenticate, requireSellerOrPending, async (req, res) => {
+  const sellerPhone = req.user.phone;
+
+  const { data: orders, error } = await supabase
+    .from('orders')
+    .select('id, phone, date, total, status')
+    .eq('phone', sellerPhone)
+    .order('date', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load orders.' });
+  }
+
+  for (const order of orders || []) {
+    const { data: items } = await supabase
+      .from('order_items')
+      .select('laptop_id, brand, name, price, quantity')
+      .eq('order_id', order.id)
+      .eq('seller_phone', sellerPhone);
+    order.items = items || [];
+  }
+
+  res.json({ orders: orders || [] });
+});
+
+// Seller: Notifications
+app.get('/api/seller/notifications', authenticate, requireSellerOrPending, async (req, res) => {
+  const { data, error } = await supabase
+    .from('notifications')
+    .select('*')
+    .eq('user_phone', req.user.phone)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load notifications.' });
+  }
+
+  res.json({ notifications: data || [] });
+});
+
+// Seller: List own products
+app.get('/api/seller/products', authenticate, requireSellerOrPending, async (req, res) => {
+  const sellerPhone = req.user.phone;
+  const page = Math.max(1, parseInt(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, parseInt(req.query.limit) || 20));
+  const status = req.query.status;
+  const search = req.query.search;
+  const offset = (page - 1) * limit;
+
+  let query = supabase
+    .from('laptops')
+    .select('id, brand, name, price, old_price, description, processor, ram, storage, screen, graphics, battery, os, weight, image_url, rating, stock, purchase_count, use_type, image, discount_percentage, coupon, shipping_information, return_policy, warranty_information, sku, availability_status, dimensions, variants, bank_offers, material, recommended_uses, shape, care_instructions, included_components, about_bullets, is_featured, best_seller, low_stock_threshold, seller_phone, status', { count: 'exact' })
+    .eq('seller_phone', sellerPhone)
+    .order('name')
+    .range(offset, offset + limit - 1);
+
+  if (status && status !== 'all') {
+    query = query.eq('status', status);
+  }
+  if (search) {
+    query = query.or(`name.ilike.%${search}%,brand.ilike.%${search}%,sku.ilike.%${search}%`);
+  }
+
+  const { data, error, count } = await query;
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load products.' });
+  }
+
+  res.json({ products: data || [], total: count || 0, page, limit, totalPages: Math.ceil((count || 0) / limit) });
+});
+
+// Seller: Get single product
+app.get('/api/seller/products/:id', authenticate, requireSellerOrPending, async (req, res) => {
+  const { data, error } = await supabase
+    .from('laptops')
+    .select('*')
+    .eq('id', req.params.id)
+    .eq('seller_phone', req.user.phone)
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Product not found.' });
+  }
+  res.json({ product: data });
+});
+
+// Seller: Create product
+app.post('/api/seller/products', authenticate, requireSeller, async (req, res) => {
+  const laptop = req.body;
+  if (!validateLaptop(laptop)) {
+    return res.status(400).json({ error: 'Laptop fields are invalid.' });
+  }
+
+  const id = String(laptop.id || `lap-${Date.now()}`).trim();
+  const updates = {
+    id,
+    brand: laptop.brand,
+    name: laptop.name,
+    price: laptop.price,
+    old_price: laptop.oldPrice,
+    description: laptop.description || '',
+    processor: laptop.processor,
+    ram: laptop.ram,
+    storage: laptop.storage,
+    screen: laptop.screen,
+    graphics: laptop.graphics || '',
+    battery: laptop.battery || '',
+    os: laptop.os || '',
+    weight: laptop.weight || '',
+    image_url: laptop.imageUrl || laptop.image || '',
+    image: laptop.image || '',
+    rating: laptop.rating,
+    stock: Number(laptop.stock ?? 0),
+    purchase_count: Number(laptop.purchaseCount ?? 0),
+    use_type: laptop.use,
+    discount_percentage: Number(laptop.discountPercentage ?? 0),
+    coupon: laptop.coupon || '',
+    shipping_information: laptop.shippingInformation || '',
+    return_policy: laptop.returnPolicy || '',
+    warranty_information: laptop.warrantyInformation || '',
+    sku: laptop.sku || '',
+    availability_status: laptop.availabilityStatus || 'In Stock',
+    dimensions: laptop.dimensions || '',
+    variants: laptop.variants || [],
+    bank_offers: laptop.bankOffers || [],
+    material: laptop.material || '',
+    recommended_uses: laptop.recommendedUses || '',
+    shape: laptop.shape || '',
+    care_instructions: laptop.careInstructions || '',
+    included_components: laptop.includedComponents || '',
+    about_bullets: laptop.aboutBullets || [],
+    is_featured: Boolean(laptop.isFeatured),
+    best_seller: Boolean(laptop.bestSeller),
+    low_stock_threshold: Number(laptop.lowStockThreshold ?? 5),
+    seller_phone: req.user.phone,
+    status: laptop.status || 'pending',
+  };
+
+  const { data, error } = await supabase
+    .from('laptops')
+    .insert(updates)
+    .select('id')
+    .single();
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to create the laptop.' });
+  }
+
+  await replaceLaptopImages(id, laptop.images || []);
+  res.status(201).json({ laptop: { id } });
+});
+
+// Seller: Update own product
+app.patch('/api/seller/products/:id', authenticate, requireSeller, async (req, res) => {
+  const laptop = req.body;
+  if (!validateLaptop(laptop)) {
+    return res.status(400).json({ error: 'Laptop fields are invalid.' });
+  }
+
+  const updates = {
+    brand: laptop.brand,
+    name: laptop.name,
+    price: laptop.price,
+    old_price: laptop.oldPrice,
+    description: laptop.description || '',
+    processor: laptop.processor,
+    ram: laptop.ram,
+    storage: laptop.storage,
+    screen: laptop.screen,
+    graphics: laptop.graphics || '',
+    battery: laptop.battery || '',
+    os: laptop.os || '',
+    weight: laptop.weight || '',
+    image_url: laptop.imageUrl || laptop.image || '',
+    image: laptop.image || '',
+    rating: laptop.rating,
+    stock: Number(laptop.stock ?? 0),
+    purchase_count: Number(laptop.purchaseCount ?? 0),
+    use_type: laptop.use,
+    discount_percentage: Number(laptop.discountPercentage ?? 0),
+    coupon: laptop.coupon || '',
+    shipping_information: laptop.shippingInformation || '',
+    return_policy: laptop.returnPolicy || '',
+    warranty_information: laptop.warrantyInformation || '',
+    sku: laptop.sku || '',
+    availability_status: laptop.availabilityStatus || 'In Stock',
+    dimensions: laptop.dimensions || '',
+    variants: laptop.variants || [],
+    bank_offers: laptop.bankOffers || [],
+    material: laptop.material || '',
+    recommended_uses: laptop.recommendedUses || '',
+    shape: laptop.shape || '',
+    care_instructions: laptop.careInstructions || '',
+    included_components: laptop.includedComponents || '',
+    about_bullets: laptop.aboutBullets || [],
+    is_featured: Boolean(laptop.isFeatured),
+    best_seller: Boolean(laptop.bestSeller),
+    low_stock_threshold: Number(laptop.lowStockThreshold ?? 5),
+    status: laptop.status || 'pending',
+  };
+
+  const { data, error } = await supabase
+    .from('laptops')
+    .update(updates)
+    .eq('id', req.params.id)
+    .eq('seller_phone', req.user.phone)
+    .select('id')
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Product not found or not owned by you.' });
+  }
+
+  await replaceLaptopImages(req.params.id, laptop.images || []);
+  res.json({ laptop: data });
+});
+
+// Seller: Delete own product
+app.delete('/api/seller/products/:id', authenticate, requireSeller, async (req, res) => {
+  const { error } = await supabase
+    .from('laptops')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('seller_phone', req.user.phone);
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to delete the product.' });
+  }
+  res.status(204).send();
+});
+
+// Seller: Image upload
+app.post('/api/seller/upload', authenticate, requireSeller, async (req, res) => {
+  try {
+    const url = await uploadImageBase64(req.body?.dataUrl);
+    if (!url) {
+      return res.status(400).json({ error: 'Provide a valid image data URL (jpeg/png/webp, max 4MB).' });
+    }
+    res.json({ url });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
 });
 
 app.patch('/api/users/:phone/name', authenticate, requirePhoneOwner, async (req, res) => {
@@ -473,6 +1366,25 @@ app.post('/api/orders', authenticate, async (req, res) => {
     return res.status(500).json({ error: 'Unable to save the order items.' });
   }
 
+  for (const item of items) {
+    const { data: lap, error: lapError } = await supabase
+      .from('laptops')
+      .select('stock')
+      .eq('id', item.laptop_id || item.id)
+      .maybeSingle();
+
+    if (!lapError && lap) {
+      const newStock = Math.max(0, Number(lap.stock ?? 0) - Number(item.quantity));
+      await supabase
+        .from('laptops')
+        .update({
+          stock: newStock,
+          availability_status: newStock === 0 ? 'Out of Stock' : newStock <= 5 ? 'Low Stock' : 'In Stock',
+        })
+        .eq('id', item.laptop_id || item.id);
+    }
+  }
+
   res.status(201).json({
     order: { id, phone: req.user.phone, total, status: 'Placed', items },
   });
@@ -544,27 +1456,6 @@ app.get('/api/admin/orders', authenticate, requireAdmin, async (req, res) => {
   res.json({ orders, total: count, page, limit, totalPages: Math.ceil((count || 0) / limit) });
 });
 
-// Admin: Update order status
-app.patch('/api/admin/orders/:id', authenticate, requireAdmin, async (req, res) => {
-  const { status } = req.body;
-  const validStatuses = ['Placed', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
-  if (!validStatuses.includes(status)) {
-    return res.status(400).json({ error: 'Invalid status.' });
-  }
-
-  const { data, error } = await supabase
-    .from('orders')
-    .update({ status })
-    .eq('id', req.params.id)
-    .select('id, phone, date, total, status')
-    .maybeSingle();
-
-  if (error || !data) {
-    return res.status(404).json({ error: 'Order not found.' });
-  }
-  res.json({ order: data });
-});
-
 // Admin: Get all users
 app.get('/api/admin/users', authenticate, requireAdmin, async (req, res) => {
   const { data, error } = await supabase
@@ -607,10 +1498,32 @@ app.get('/api/admin/analytics', authenticate, requireAdmin, async (req, res) => 
 
   const totalRevenue = orders?.reduce((sum, o) => sum + Number(o.total || 0), 0) || 0;
   const totalOrders = orders?.length || 0;
+  const pendingOrders = orders?.filter(o => o.status === 'Placed').length || 0;
+  const deliveredOrders = orders?.filter(o => o.status === 'Delivered').length || 0;
+  const cancelledOrders = orders?.filter(o => o.status === 'Cancelled').length || 0;
   const statusCounts = orders?.reduce((acc, o) => {
     acc[o.status] = (acc[o.status] || 0) + 1;
     return acc;
   }, {}) || {};
+
+  // Total products
+  const { data: products } = await supabase
+    .from('laptops')
+    .select('id, stock, low_stock_threshold');
+
+  const totalProducts = products?.length || 0;
+  const lowStockProducts = products?.filter(p => {
+    const stock = Number(p.stock ?? 0);
+    const threshold = Number(p.low_stock_threshold ?? 5);
+    return stock === 0 || stock <= threshold;
+  }).length || 0;
+
+  // Total users
+  const { data: users } = await supabase
+    .from('users')
+    .select('id');
+
+  const totalUsers = users?.length || 0;
 
   // Top selling products
   const { data: orderItems } = await supabase
@@ -643,6 +1556,12 @@ app.get('/api/admin/analytics', authenticate, requireAdmin, async (req, res) => 
   res.json({
     totalRevenue,
     totalOrders,
+    totalProducts,
+    totalUsers,
+    pendingOrders,
+    deliveredOrders,
+    cancelledOrders,
+    lowStockProducts,
     statusCounts,
     topProducts,
     revenueByDay,
@@ -663,14 +1582,14 @@ app.get('/api/admin/categories', authenticate, requireAdmin, async (req, res) =>
 });
 
 app.post('/api/admin/categories', authenticate, requireAdmin, async (req, res) => {
-  const { name, slug, description } = req.body;
+  const { name, slug, description, parent_id, is_featured } = req.body;
   if (!name || !slug) {
     return res.status(400).json({ error: 'Name and slug are required.' });
   }
 
   const { data, error } = await supabase
     .from('categories')
-    .insert({ name, slug, description })
+    .insert({ name, slug, description, parent_id: parent_id || null, is_featured: Boolean(is_featured) })
     .select()
     .single();
 
@@ -681,10 +1600,17 @@ app.post('/api/admin/categories', authenticate, requireAdmin, async (req, res) =
 });
 
 app.patch('/api/admin/categories/:id', authenticate, requireAdmin, async (req, res) => {
-  const { name, slug, description } = req.body;
+  const { name, slug, description, parent_id, is_featured } = req.body;
+  const updates = {};
+  if (name !== undefined) updates.name = name;
+  if (slug !== undefined) updates.slug = slug;
+  if (description !== undefined) updates.description = description;
+  if (parent_id !== undefined) updates.parent_id = parent_id || null;
+  if (is_featured !== undefined) updates.is_featured = Boolean(is_featured);
+
   const { data, error } = await supabase
     .from('categories')
-    .update({ name, slug, description })
+    .update(updates)
     .eq('id', req.params.id)
     .select()
     .maybeSingle();
@@ -765,6 +1691,41 @@ app.delete('/api/admin/coupons/:code', authenticate, requireAdmin, async (req, r
   res.status(204).send();
 });
 
+// Public: validate a coupon code for checkout
+app.get('/api/coupons/validate/:code', authenticate, async (req, res) => {
+  const { data, error } = await supabase
+    .from('coupons')
+    .select('*')
+    .eq('code', req.params.code.toUpperCase())
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Coupon not found.' });
+  }
+
+  const now = new Date();
+  const validFrom = data.valid_from ? new Date(data.valid_from) : null;
+  const validUntil = data.valid_until ? new Date(data.valid_until) : null;
+
+  if (!data.is_active) {
+    return res.status(400).json({ error: 'This coupon is not active.' });
+  }
+  if (validFrom && now < validFrom) {
+    return res.status(400).json({ error: 'This coupon is not yet valid.' });
+  }
+  if (validUntil && now > validUntil) {
+    return res.status(400).json({ error: 'This coupon has expired.' });
+  }
+
+  res.json({
+    code: data.code,
+    discount_percent: data.discount_percent,
+    min_order_amount: data.min_order_amount || 0,
+    max_discount: data.max_discount || null,
+    is_active: data.is_active,
+  });
+});
+
 // Admin: Site settings
 app.get('/api/admin/settings', authenticate, requireAdmin, async (req, res) => {
   const { data, error } = await supabase
@@ -794,6 +1755,433 @@ app.patch('/api/admin/settings', authenticate, requireAdmin, async (req, res) =>
     if (!error && data) results.push(data);
   }
   res.json({ settings: results });
+});
+
+// Admin: Image upload (base64 data URL -> Supabase Storage)
+app.post('/api/admin/upload', authenticate, requireAdmin, async (req, res) => {
+  try {
+    const url = await uploadImageBase64(req.body?.dataUrl);
+    if (!url) {
+      return res.status(400).json({ error: 'Provide a valid image data URL (jpeg/png/webp, max 4MB).' });
+    }
+    res.json({ url });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
+  }
+});
+
+// Admin: Brands management
+app.get('/api/admin/brands', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('brands')
+    .select('*')
+    .order('name');
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load brands.' });
+  }
+  res.json({ brands: data || [] });
+});
+
+app.post('/api/admin/brands', authenticate, requireAdmin, async (req, res) => {
+  const { name, slug, description, logo_url, is_active } = req.body;
+  if (!name || !slug) {
+    return res.status(400).json({ error: 'Name and slug are required.' });
+  }
+
+  const { data, error } = await supabase
+    .from('brands')
+    .insert({
+      name: name.trim(),
+      slug: String(slug).trim().toLowerCase().replace(/\s+/g, '-'),
+      description: description || '',
+      logo_url: logo_url || '',
+      is_active: is_active !== false,
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to create brand.' });
+  }
+  res.status(201).json({ brand: data });
+});
+
+app.patch('/api/admin/brands/:id', authenticate, requireAdmin, async (req, res) => {
+  const { name, slug, description, logo_url, is_active } = req.body;
+  const updates = {};
+  if (name) updates.name = name.trim();
+  if (slug) updates.slug = String(slug).trim().toLowerCase().replace(/\s+/g, '-');
+  if (description !== undefined) updates.description = description;
+  if (logo_url !== undefined) updates.logo_url = logo_url;
+  if (typeof is_active === 'boolean') updates.is_active = is_active;
+
+  const { data, error } = await supabase
+    .from('brands')
+    .update(updates)
+    .eq('id', req.params.id)
+    .select()
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Brand not found.' });
+  }
+  res.json({ brand: data });
+});
+
+app.delete('/api/admin/brands/:id', authenticate, requireAdmin, async (req, res) => {
+  const { error } = await supabase.from('brands').delete().eq('id', req.params.id);
+  if (error) {
+    return res.status(400).json({ error: 'Unable to delete brand.' });
+  }
+  res.status(204).send();
+});
+
+// Admin: Reviews moderation
+app.get('/api/admin/reviews', authenticate, requireAdmin, async (req, res) => {
+  const status = req.query.status;
+  let query = supabase
+    .from('reviews')
+    .select('*, laptops(name, brand)')
+    .order('created_at', { ascending: false });
+
+  if (status && status !== 'all') {
+    query = query.eq('status', status);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load reviews.' });
+  }
+  res.json({ reviews: data || [] });
+});
+
+app.patch('/api/admin/reviews/:id', authenticate, requireAdmin, async (req, res) => {
+  const { status } = req.body;
+  if (!['pending', 'approved', 'rejected'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid review status.' });
+  }
+  const { data, error } = await supabase
+    .from('reviews')
+    .update({ status })
+    .eq('id', req.params.id)
+    .select()
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Review not found.' });
+  }
+  res.json({ review: data });
+});
+
+app.delete('/api/admin/reviews/:id', authenticate, requireAdmin, async (req, res) => {
+  const { error } = await supabase.from('reviews').delete().eq('id', req.params.id);
+  if (error) {
+    return res.status(400).json({ error: 'Unable to delete review.' });
+  }
+  res.status(204).send();
+});
+
+// Public: submit a review (pending moderation)
+app.post('/api/reviews', authenticate, async (req, res) => {
+  const { laptopId, rating, comment, variant, imageUrl } = req.body;
+  const numericRating = Number(rating);
+  if (!laptopId || !Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+    return res.status(400).json({ error: 'A laptop and a rating between 1 and 5 are required.' });
+  }
+  if (typeof comment !== 'string' || comment.trim().length < 4) {
+    return res.status(400).json({ error: 'Comment must be at least 4 characters.' });
+  }
+
+  const { data: laptop, error: laptopError } = await supabase
+    .from('laptops')
+    .select('id')
+    .eq('id', laptopId)
+    .maybeSingle();
+
+  if (laptopError || !laptop) {
+    return res.status(404).json({ error: 'Laptop not found.' });
+  }
+
+  const { data: user, error: userError } = await supabase
+    .from('users')
+    .select('name')
+    .eq('phone', req.user.phone)
+    .maybeSingle();
+
+  if (userError || !user) {
+    return res.status(404).json({ error: 'User not found.' });
+  }
+
+  const { data, error } = await supabase
+    .from('reviews')
+    .insert({
+      laptop_id: laptopId,
+      user_phone: req.user.phone,
+      user_name: user.name,
+      rating: numericRating,
+      comment: comment.trim(),
+      variant: variant || '',
+      image_url: imageUrl || '',
+      status: 'pending',
+    })
+    .select()
+    .single();
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to submit review.' });
+  }
+  res.status(201).json({ review: data });
+});
+
+// Public: approved reviews for a laptop
+app.get('/api/reviews/:laptopId', async (req, res) => {
+  const { data, error } = await supabase
+    .from('reviews')
+    .select('id, user_name, rating, comment, variant, image_url, created_at, helpful_count')
+    .eq('laptop_id', req.params.laptopId)
+    .eq('status', 'approved')
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load reviews.' });
+  }
+  res.json({ reviews: data || [] });
+});
+
+// Admin: Inventory (low / out of stock)
+app.get('/api/admin/inventory', authenticate, requireAdmin, async (req, res) => {
+  const { data, error } = await supabase
+    .from('laptops')
+    .select('id, brand, name, price, stock, low_stock_threshold, availability_status')
+    .order('stock', { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load inventory.' });
+  }
+
+  const items = (data || []).map((laptop) => {
+    const threshold = Number(laptop.low_stock_threshold ?? 5);
+    const stock = Number(laptop.stock ?? 0);
+    let status = 'In Stock';
+    if (stock === 0) status = 'Out of Stock';
+    else if (stock <= threshold) status = 'Low Stock';
+    return { ...laptop, threshold, status };
+  });
+
+  res.json({ items });
+});
+
+app.patch('/api/admin/inventory/:id', authenticate, requireAdmin, async (req, res) => {
+  const { stock, low_stock_threshold } = req.body;
+  const updates = {};
+  if (stock !== undefined) {
+    const numeric = Number(stock);
+    if (!Number.isFinite(numeric) || numeric < 0) {
+      return res.status(400).json({ error: 'Stock must be a non-negative number.' });
+    }
+    updates.stock = Math.round(numeric);
+    updates.stock_updated_at = new Date().toISOString();
+    updates.availability_status =
+      numeric === 0 ? 'Out of Stock' : numeric <= Number(low_stock_threshold ?? 5) ? 'Low Stock' : 'In Stock';
+  }
+  if (low_stock_threshold !== undefined) {
+    const numeric = Number(low_stock_threshold);
+    if (!Number.isFinite(numeric) || numeric < 0) {
+      return res.status(400).json({ error: 'Threshold must be a non-negative number.' });
+    }
+    updates.low_stock_threshold = Math.round(numeric);
+  }
+
+  const { data, error } = await supabase
+    .from('laptops')
+    .update(updates)
+    .eq('id', req.params.id)
+    .select('id, stock, low_stock_threshold, availability_status')
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Laptop not found.' });
+  }
+  res.json({ item: data });
+});
+
+// Customer: addresses (CRUD)
+app.get('/api/addresses', authenticate, async (req, res) => {
+  const { data, error } = await supabase
+    .from('addresses')
+    .select('*')
+    .eq('user_phone', req.user.phone)
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load addresses.' });
+  }
+  res.json({ addresses: data || [] });
+});
+
+app.post('/api/addresses', authenticate, async (req, res) => {
+  const { label, recipient, line1, line2, city, state, postal_code, country, phone, is_default } = req.body;
+  if (!recipient || !line1 || !city || !state || !postal_code || !phone) {
+    return res.status(400).json({ error: 'Address fields are incomplete.' });
+  }
+
+  try {
+    if (is_default) {
+      await supabase.from('addresses').update({ is_default: false }).eq('user_phone', req.user.phone);
+    }
+    const { data, error } = await supabase
+      .from('addresses')
+      .insert({
+        user_phone: req.user.phone,
+        label: label || 'Home',
+        recipient,
+        line1,
+        line2: line2 || '',
+        city,
+        state,
+        postal_code,
+        country: country || 'India',
+        phone,
+        is_default: Boolean(is_default),
+      })
+      .select()
+      .single();
+
+    if (error) {
+      return res.status(400).json({ error: 'Unable to save address.' });
+    }
+    res.status(201).json({ address: data });
+  } catch {
+    res.status(500).json({ error: 'Unable to save address.' });
+  }
+});
+
+app.patch('/api/addresses/:id', authenticate, async (req, res) => {
+  const { label, recipient, line1, line2, city, state, postal_code, country, phone, is_default } = req.body;
+  const updates = {};
+  if (label !== undefined) updates.label = label;
+  if (recipient !== undefined) updates.recipient = recipient;
+  if (line1 !== undefined) updates.line1 = line1;
+  if (line2 !== undefined) updates.line2 = line2;
+  if (city !== undefined) updates.city = city;
+  if (state !== undefined) updates.state = state;
+  if (postal_code !== undefined) updates.postal_code = postal_code;
+  if (country !== undefined) updates.country = country;
+  if (phone !== undefined) updates.phone = phone;
+  if (is_default !== undefined) updates.is_default = Boolean(is_default);
+
+  if (updates.is_default) {
+    await supabase.from('addresses').update({ is_default: false }).eq('user_phone', req.user.phone).neq('id', req.params.id);
+  }
+
+  const { data, error } = await supabase
+    .from('addresses')
+    .update(updates)
+    .eq('id', req.params.id)
+    .eq('user_phone', req.user.phone)
+    .select()
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Address not found.' });
+  }
+  res.json({ address: data });
+});
+
+app.delete('/api/addresses/:id', authenticate, async (req, res) => {
+  const { error } = await supabase
+    .from('addresses')
+    .delete()
+    .eq('id', req.params.id)
+    .eq('user_phone', req.user.phone);
+
+  if (error) {
+    return res.status(400).json({ error: 'Unable to delete address.' });
+  }
+  res.status(204).send();
+});
+
+// Customer: wishlist (per-user, backed by Supabase)
+app.get('/api/wishlist', authenticate, async (req, res) => {
+  const { data, error } = await supabase
+    .from('wishlist_items')
+    .select('laptop_id, created_at')
+    .eq('user_phone', req.user.phone)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load wishlist.' });
+  }
+  res.json({ items: (data || []).map((row) => ({ laptop_id: row.laptop_id, created_at: row.created_at })) });
+});
+
+app.post('/api/wishlist/:laptopId', authenticate, async (req, res) => {
+  const { error } = await supabase.from('wishlist_items').upsert(
+    { user_phone: req.user.phone, laptop_id: req.params.laptopId },
+    { onConflict: 'user_phone,laptop_id', ignoreDuplicates: true }
+  );
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to update wishlist.' });
+  }
+  res.status(201).json({ added: true });
+});
+
+app.delete('/api/wishlist/:laptopId', authenticate, async (req, res) => {
+  const { error } = await supabase
+    .from('wishlist_items')
+    .delete()
+    .eq('user_phone', req.user.phone)
+    .eq('laptop_id', req.params.laptopId);
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to update wishlist.' });
+  }
+  res.status(204).send();
+});
+
+// Customer: order status history (tracking timeline)
+app.get('/api/orders/:phone/tracking/:orderId', authenticate, requirePhoneOwner, async (req, res) => {
+  const { data: history, error } = await supabase
+    .from('order_status_history')
+    .select('status, note, created_at')
+    .eq('order_id', req.params.orderId)
+    .order('created_at', { ascending: true });
+
+  if (error) {
+    return res.status(500).json({ error: 'Unable to load tracking.' });
+  }
+  res.json({ history: history || [] });
+});
+
+// Admin: update order status and append tracking history
+app.patch('/api/admin/orders/:id', authenticate, requireAdmin, async (req, res) => {
+  const { status, note } = req.body;
+  const validStatuses = ['Placed', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'];
+  if (!validStatuses.includes(status)) {
+    return res.status(400).json({ error: 'Invalid status.' });
+  }
+
+  const { data, error } = await supabase
+    .from('orders')
+    .update({ status })
+    .eq('id', req.params.id)
+    .select('id, phone, date, total, status')
+    .maybeSingle();
+
+  if (error || !data) {
+    return res.status(404).json({ error: 'Order not found.' });
+  }
+
+  await supabase.from('order_status_history').insert({
+    order_id: req.params.id,
+    status,
+    note: note || `Status updated to ${status}`,
+  });
+
+  res.json({ order: data });
 });
 
 app.use((error, req, res, _next) => {

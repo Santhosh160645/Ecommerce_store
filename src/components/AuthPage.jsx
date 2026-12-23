@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { registerUser, loginUser, isGmailAddress, isStrongPassword } from '../auth';
 
 export default function AuthPage({ mode, onSuccess, onSwitch }) {
@@ -34,64 +35,72 @@ export default function AuthPage({ mode, onSuccess, onSwitch }) {
   };
 
   return (
-    <form className="auth-box" onSubmit={handleSubmit}>
-      <h1>{isRegister ? 'Create your account' : 'Welcome back'}</h1>
-      <p className="auth-sub">
-        {isRegister ? 'Register to start shopping at ShopHub.' : 'Log in with your Gmail address.'}
-      </p>
+    <div className="auth-page">
+      <form className="auth-box" onSubmit={handleSubmit}>
+        <h1>{isRegister ? 'Create your account' : 'Welcome back'}</h1>
+        <p className="auth-sub">
+          {isRegister ? 'Register to start shopping at ShopHub.' : 'Log in with your Gmail address.'}
+        </p>
 
-      {error && <p className="auth-error">{error}</p>}
+        {error && <p className="auth-error">{error}</p>}
 
-      {isRegister && (
+        {isRegister && (
+          <label>
+            Full name
+            <input value={form.name} onChange={handleChange('name')} placeholder="Your name" />
+          </label>
+        )}
+
         <label>
-          Full name
-          <input value={form.name} onChange={handleChange('name')} placeholder="Your name" />
-        </label>
-      )}
-
-      <label>
-        Gmail address
-        <input
-          type="email"
-          value={form.email}
-          onChange={handleChange('email')}
-          placeholder="yourname@gmail.com"
-        />
-      </label>
-
-      {isRegister && (
-        <label>
-          Contact number
+          Gmail address
           <input
-            value={form.phone}
-            onChange={handleChange('phone')}
-            placeholder="10-digit mobile number"
-            inputMode="numeric"
-            maxLength={10}
+            type="email"
+            value={form.email}
+            onChange={handleChange('email')}
+            placeholder="yourname@gmail.com"
           />
         </label>
-      )}
 
-      <label>
-        Password
-        <input type="password" value={form.password} onChange={handleChange('password')} placeholder="8+ characters with all required types" />
-      </label>
+        {isRegister && (
+          <label>
+            Contact number
+            <input
+              value={form.phone}
+              onChange={handleChange('phone')}
+              placeholder="10-digit mobile number"
+              inputMode="numeric"
+              maxLength={10}
+            />
+          </label>
+        )}
 
-      {isRegister && (
         <label>
-          Confirm password
-          <input type="password" value={form.confirm} onChange={handleChange('confirm')} placeholder="Type the password again" />
+          Password
+          <input type="password" value={form.password} onChange={handleChange('password')} placeholder="8+ characters with all required types" />
         </label>
-      )}
 
-      <button className="btn full">{isRegister ? 'Register' : 'Log in'}</button>
+        {!isRegister && (
+          <div className="auth-forgot">
+            <Link className="link-btn" to="/forgot-password">Forgot Password?</Link>
+          </div>
+        )}
 
-      <p className="auth-switch">
-        {isRegister ? 'Already have an account? ' : 'New here? '}
-        <button type="button" className="link-btn" onClick={() => onSwitch(isRegister ? 'login' : 'register')}>
-          {isRegister ? 'Log in' : 'Create an account'}
-        </button>
-      </p>
-    </form>
+        {isRegister && (
+          <label>
+            Confirm password
+            <input type="password" value={form.confirm} onChange={handleChange('confirm')} placeholder="Type the password again" />
+          </label>
+        )}
+
+        <button className="btn full">{isRegister ? 'Register' : 'Log in'}</button>
+
+        <p className="auth-switch">
+          {isRegister ? 'Already have an account? ' : 'New here? '}
+          <button type="button" className="link-btn" onClick={() => onSwitch(isRegister ? 'login' : 'register')}>
+            {isRegister ? 'Log in' : 'Create an account'}
+          </button>
+        </p>
+      </form>
+    </div>
   );
 }

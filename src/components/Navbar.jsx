@@ -49,6 +49,14 @@ function HelpIcon() {
   );
 }
 
+function HeartIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+    </svg>
+  );
+}
+
 function DealsIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -256,15 +264,21 @@ export default function Navbar({
   searchQuery,
   onCategorySelect,
   onSearch,
+  onSearchSubmit,
   onCartClick,
   onNavigate,
   onQuickCollection,
   onOpenAllMenu,
   onGoOrders,
   onLogout,
+  onWishlist,
 }) {
   const submitSearch = (event) => {
     event.preventDefault();
+    if (onSearchSubmit) {
+      onSearchSubmit(searchQuery, selectedCategory);
+      return;
+    }
     onNavigate('home');
   };
 
@@ -301,7 +315,7 @@ export default function Navbar({
             className="brand link-btn amz-brand"
             whileHover={{ scale: 1.05 }}
             whileTap={{ scale: 0.95 }}
-            onClick={() => onQuickCollection?.('all') || onNavigate('home')}
+            onClick={() => onNavigate?.('home')}
             aria-label="ShopHub.in Home"
           >
             <img className="brand-logo" src="/shophub-logo.svg" alt="" />
@@ -325,7 +339,7 @@ export default function Navbar({
           >
             <PinIcon />
             <span className="deliver-text">
-              <small>{user ? `Deliver to ${firstName}` : 'Delivering to'}</small>
+              <small>Deliver to</small>
               <strong>India</strong>
             </span>
           </button>
@@ -404,6 +418,23 @@ export default function Navbar({
                     <strong>& Orders</strong>
                   </button>
                 </motion.div>
+                {user.role === 'seller' && (
+                  <motion.div
+                    className="amz-nav-stack-wrapper"
+                    whileHover={{ y: -2 }}
+                  >
+                    <button
+                      type="button"
+                      className="amz-nav-stack link-btn"
+                      whileHover={{ scale: 1.03 }}
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => onNavigate('sellerDashboard')}
+                    >
+                      <small>Seller</small>
+                      <strong>Dashboard</strong>
+                    </button>
+                  </motion.div>
+                )}
                 {user.is_admin && (
                   <motion.div
                     className="amz-nav-stack-wrapper"
@@ -416,7 +447,7 @@ export default function Navbar({
                       whileTap={{ scale: 0.97 }}
                       onClick={() => onNavigate('admin')}
                     >
-                      <small>Seller</small>
+                      <small>Admin</small>
                       <strong>Manage</strong>
                     </button>
                   </motion.div>
@@ -447,6 +478,22 @@ export default function Navbar({
                   >
                     <small>Hello, sign in</small>
                     <strong>Account & Lists</strong>
+                  </button>
+                </motion.div>
+                <motion.div
+                  className="amz-nav-stack-wrapper amz-hide-xs"
+                  whileHover={{ y: -2 }}
+                >
+                  <button
+                    type="button"
+                    className="amz-nav-stack link-btn amz-hide-xs"
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
+                    onClick={() => onNavigate('seller')}
+                    disabled={activeView === 'seller'}
+                  >
+                    <small>Sell on</small>
+                    <strong>ShopHub</strong>
                   </button>
                 </motion.div>
                 <motion.div
@@ -560,6 +607,17 @@ export default function Navbar({
               </motion.button>
             );
           })}
+          <motion.button
+            type="button"
+            className="nav-icon-btn"
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
+            onClick={onWishlist || (() => onNavigate(user ? 'profile' : 'login'))}
+            aria-label="Wishlist"
+          >
+            <HeartIcon />
+            <span>Wishlist</span>
+          </motion.button>
           <motion.button
             type="button"
             className="nav-icon-btn"

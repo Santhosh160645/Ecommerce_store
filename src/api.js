@@ -71,7 +71,7 @@ function normalizeDummyProduct(product) {
     category: product.category,
     use: formatCategoryLabel(product.category),
     description: product.description || '',
-    processor: product.description || '',
+    processor: product.processor || '',
     price,
     oldPrice,
     discountPercentage: Math.round(discountPercentage),
@@ -79,17 +79,17 @@ function normalizeDummyProduct(product) {
     stock: Number(product.stock ?? 0),
     availabilityStatus:
       product.availabilityStatus || (Number(product.stock ?? 0) > 0 ? 'In Stock' : 'Out of Stock'),
-    warrantyInformation: product.warrantyInformation || 'Standard warranty',
-    shippingInformation: product.shippingInformation || 'Standard delivery',
-    returnPolicy: product.returnPolicy || 'Standard return policy',
     sku: product.sku || '',
-    weight: product.weight != null ? `${product.weight} g` : '',
+    weight: product.weight != null ? String(product.weight) : '',
     dimensions: product.dimensions || null,
     tags: Array.isArray(product.tags) ? product.tags : [],
     reviews: Array.isArray(product.reviews) ? product.reviews : [],
     image: product.thumbnail || images[0] || '',
     imageUrl: product.thumbnail || images[0] || '',
     images,
+    warrantyInformation: product.warrantyInformation || product.warranty || '',
+    shippingInformation: product.shippingInformation || '',
+    returnPolicy: product.returnPolicy || '',
   };
 }
 
@@ -159,6 +159,56 @@ export const registerAccount = (account) =>
 export const loginAccount = (account) =>
   apiRequest('/api/auth/login', { method: 'POST', body: JSON.stringify(account) });
 
+export const requestPasswordReset = (email) =>
+  apiRequest('/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) });
+
+export const resetPasswordWithToken = (accessToken, password) =>
+  apiRequest('/api/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify({ accessToken, password }),
+  });
+
+// Seller APIs
+export const registerSellerAccount = (account) =>
+  apiRequest('/api/auth/seller-register', { method: 'POST', body: JSON.stringify(account) });
+
+export const loginSellerAccount = (account) =>
+  apiRequest('/api/auth/seller-login', { method: 'POST', body: JSON.stringify(account) });
+
+export const fetchSellerProfile = () => apiRequest('/api/seller/profile');
+
+export const updateSellerProfile = (profile) =>
+  apiRequest('/api/seller/profile', {
+    method: 'PATCH',
+    body: JSON.stringify(profile),
+  });
+
+export const fetchSellerDashboardStats = () => apiRequest('/api/seller/dashboard');
+
+export const fetchSellerAnalytics = () => apiRequest('/api/seller/analytics');
+
+export const fetchSellerOrders = () => apiRequest('/api/seller/orders');
+
+export const fetchSellerNotifications = () => apiRequest('/api/seller/notifications');
+
+// Seller: Products
+export const fetchSellerProducts = (page = 1, limit = 20, status = '', search = '') =>
+  apiRequest(`/api/seller/products?page=${page}&limit=${limit}${status ? `&status=${status}` : ''}${search ? `&search=${encodeURIComponent(search)}` : ''}`);
+
+export const fetchSellerProduct = (id) => apiRequest(`/api/seller/products/${id}`);
+
+export const createSellerProduct = (laptop) =>
+  apiRequest('/api/seller/products', { method: 'POST', body: JSON.stringify(laptop) });
+
+export const updateSellerProduct = (id, laptop) =>
+  apiRequest(`/api/seller/products/${id}`, { method: 'PATCH', body: JSON.stringify(laptop) });
+
+export const deleteSellerProduct = (id) =>
+  apiRequest(`/api/seller/products/${id}`, { method: 'DELETE' });
+
+export const uploadSellerImage = (dataUrl) =>
+  apiRequest('/api/seller/upload', { method: 'POST', body: JSON.stringify({ dataUrl }) });
+
 export const updateAccountName = (phone, name) =>
   apiRequest(`/api/users/${phone}/name`, {
     method: 'PATCH',
@@ -178,6 +228,14 @@ export const createOrder = (phone, items) =>
   });
 
 export const fetchOrders = (phone) => apiRequest(`/api/orders/${phone}`);
+
+export const fetchWishlist = () => apiRequest('/api/wishlist');
+
+export const addToWishlist = (laptopId) =>
+  apiRequest(`/api/wishlist/${encodeURIComponent(laptopId)}`, { method: 'POST' });
+
+export const removeFromWishlist = (laptopId) =>
+  apiRequest(`/api/wishlist/${encodeURIComponent(laptopId)}`, { method: 'DELETE' });
 
 export const fetchAdminOrders = (page = 1, limit = 20, status = '') =>
   apiRequest(`/api/admin/orders?page=${page}&limit=${limit}${status ? `&status=${status}` : ''}`);
@@ -207,6 +265,59 @@ export const updateCoupon = (code, coupon) =>
 export const deleteCoupon = (code) =>
   apiRequest(`/api/admin/coupons/${code}`, { method: 'DELETE' });
 
+export const validateCoupon = (code) =>
+  apiRequest(`/api/coupons/validate/${encodeURIComponent(code)}`);
+
 export const fetchAdminSettings = () => apiRequest('/api/admin/settings');
 export const updateAdminSettings = (settings) =>
   apiRequest('/api/admin/settings', { method: 'PATCH', body: JSON.stringify({ settings }) });
+
+export const uploadImage = (dataUrl) =>
+  apiRequest('/api/admin/upload', { method: 'POST', body: JSON.stringify({ dataUrl }) });
+
+export const fetchAdminBrands = () => apiRequest('/api/admin/brands');
+export const createBrand = (brand) =>
+  apiRequest('/api/admin/brands', { method: 'POST', body: JSON.stringify(brand) });
+export const updateBrand = (id, brand) =>
+  apiRequest(`/api/admin/brands/${id}`, { method: 'PATCH', body: JSON.stringify(brand) });
+export const deleteBrand = (id) =>
+  apiRequest(`/api/admin/brands/${id}`, { method: 'DELETE' });
+
+export const fetchAdminReviews = (status = 'all') =>
+  apiRequest(`/api/admin/reviews${status && status !== 'all' ? `?status=${status}` : ''}`);
+export const moderateReview = (id, status) =>
+  apiRequest(`/api/admin/reviews/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) });
+export const deleteReview = (id) =>
+  apiRequest(`/api/admin/reviews/${id}`, { method: 'DELETE' });
+export const submitReview = ({ laptopId, rating, comment, variant, imageUrl }) =>
+  apiRequest('/api/reviews', {
+    method: 'POST',
+    body: JSON.stringify({ laptopId, rating, comment, variant, imageUrl }),
+  });
+export const fetchProductReviews = (laptopId) =>
+  apiRequest(`/api/reviews/${laptopId}`);
+
+export const fetchAdminInventory = () => apiRequest('/api/admin/inventory');
+export const updateInventory = (id, payload) =>
+  apiRequest(`/api/admin/inventory/${id}`, { method: 'PATCH', body: JSON.stringify(payload) });
+
+// Customer: addresses
+export const fetchAddresses = () => apiRequest('/api/addresses');
+export const createAddress = (address) =>
+  apiRequest('/api/addresses', { method: 'POST', body: JSON.stringify(address) });
+export const updateAddress = (id, address) =>
+  apiRequest(`/api/addresses/${id}`, { method: 'PATCH', body: JSON.stringify(address) });
+export const deleteAddress = (id) =>
+  apiRequest(`/api/addresses/${id}`, { method: 'DELETE' });
+
+// Customer: order tracking
+function getPhone() {
+  try {
+    return JSON.parse(localStorage.getItem('lapstore_session'))?.phone || '';
+  } catch {
+    return '';
+  }
+}
+
+export const fetchOrderTracking = (orderId) =>
+  apiRequest(`/api/orders/${getPhone()}/tracking/${orderId}`);

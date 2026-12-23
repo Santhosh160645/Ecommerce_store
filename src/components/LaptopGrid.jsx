@@ -7,23 +7,27 @@ const PAGE_SIZE = 24;
 export default function LaptopGrid({
   laptops,
   onAdd,
+  onBuyNow,
   category = 'All',
   dealsOnly = false,
   sortBy = 'featured',
   onSortChange,
   searchQuery = '',
+  title,
 }) {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, dealsOnly, sortBy, searchQuery, laptops.length]);
+  }, [category, dealsOnly, sortBy, searchQuery, laptops.length, title]);
 
-  const heading = dealsOnly
-    ? "Today's Deals"
-    : category === 'All'
-      ? 'Results'
-      : formatCategoryLabel(category);
+  const heading = title && !dealsOnly
+    ? title
+    : dealsOnly
+      ? "Today's Deals"
+      : category === 'All'
+        ? 'Results'
+        : formatCategoryLabel(category);
 
   const visibleLaptops = laptops.slice(0, visibleCount);
   const remaining = laptops.length - visibleLaptops.length;
@@ -67,7 +71,7 @@ export default function LaptopGrid({
 
       <div className="grid">
         {visibleLaptops.map((laptop) => (
-          <LaptopCard key={laptop.id} laptop={laptop} onAdd={onAdd} />
+          <LaptopCard key={laptop.id} laptop={laptop} onAdd={onAdd} onBuyNow={onBuyNow} />
         ))}
       </div>
 

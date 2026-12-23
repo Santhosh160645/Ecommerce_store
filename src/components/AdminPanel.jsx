@@ -19,6 +19,16 @@ import {
   updateCoupon,
   deleteCoupon,
   fetchAdminSettings,
+  uploadImage,
+  fetchAdminBrands,
+  createBrand,
+  updateBrand,
+  deleteBrand,
+  fetchAdminReviews,
+  moderateReview,
+  deleteReview,
+  fetchAdminInventory,
+  updateInventory,
 } from '../api';
 
 const TABS = [
@@ -27,6 +37,9 @@ const TABS = [
   { id: 'orders', label: 'Orders', icon: '📋' },
   { id: 'users', label: 'Users', icon: '👥' },
   { id: 'categories', label: 'Categories', icon: '🗂️' },
+  { id: 'brands', label: 'Brands', icon: '🏷️' },
+  { id: 'reviews', label: 'Reviews', icon: '⭐' },
+  { id: 'inventory', label: 'Inventory', icon: '📈' },
   { id: 'coupons', label: 'Coupons', icon: '🎫' },
   { id: 'settings', label: 'Settings', icon: '⚙️' },
 ];
@@ -51,6 +64,11 @@ const emptyLaptop = {
   warrantyInformation: '',
   sku: '',
   availabilityStatus: 'In Stock',
+  stock: '',
+  lowStockThreshold: 5,
+  isFeatured: false,
+  bestSeller: false,
+  images: [],
   dimensions: { width: '', height: '', depth: '' },
   variants: [],
   bankOffers: [],
@@ -62,7 +80,7 @@ const emptyLaptop = {
   aboutBullets: [],
 };
 
-const emptyCategory = { id: '', name: '', slug: '', description: '' };
+const emptyCategory = { id: '', name: '', slug: '', description: '', parent_id: '', is_featured: false };
 const emptyCoupon = { code: '', discount_percent: '', min_order_amount: '', max_discount: '', valid_from: '', valid_until: '', usage_limit: '', is_active: true };
 
 export default function AdminPanel() {
@@ -79,6 +97,12 @@ export default function AdminPanel() {
   const [categories, setCategories] = useState([]);
   const [categoryForm, setCategoryForm] = useState(emptyCategory);
   const [editingCategoryId, setEditingCategoryId] = useState(null);
+  const [brands, setBrands] = useState([]);
+  const [brandForm, setBrandForm] = useState({ name: '', slug: '', description: '', logo_url: '', is_active: true });
+  const [editingBrandId, setEditingBrandId] = useState(null);
+  const [reviews, setReviews] = useState([]);
+  const [reviewFilter, setReviewFilter] = useState('pending');
+  const [inventory, setInventory] = useState([]);
   const [coupons, setCoupons] = useState([]);
   const [couponForm, setCouponForm] = useState(emptyCoupon);
   const [editingCouponCode, setEditingCouponCode] = useState(null);
@@ -96,11 +120,17 @@ export default function AdminPanel() {
   const loadCoupons = () => fetchAdminCoupons().then(data => setCoupons(data.coupons || [])).catch(e => setMessage({ type: 'error', text: e.message }));
   const loadSettings = () => fetchAdminSettings().then(data => setSettings(data.settings || [])).catch(e => setMessage({ type: 'error', text: e.message }));
   const loadAnalytics = () => fetchAdminAnalytics().then(data => setAnalytics(data)).catch(e => setMessage({ type: 'error', text: e.message }));
+  const loadBrands = () => fetchAdminBrands().then(data => setBrands(data.brands || [])).catch(e => setMessage({ type: 'error', text: e.message }));
+  const loadReviews = () => fetchAdminReviews(reviewFilter).then(data => setReviews(data.reviews || [])).catch(e => setMessage({ type: 'error', text: e.message }));
+  const loadInventory = () => fetchAdminInventory().then(data => setInventory(data.items || [])).catch(e => setMessage({ type: 'error', text: e.message }));
 
   useEffect(() => { load(); loadAnalytics(); }, []);
   useEffect(() => { if (activeTab === 'orders') loadOrders(orderPage); }, [activeTab, orderPage, orderStatusFilter, loadOrders]);
   useEffect(() => { if (activeTab === 'users') loadUsers(); }, [activeTab]);
   useEffect(() => { if (activeTab === 'categories') loadCategories(); }, [activeTab]);
+  useEffect(() => { if (activeTab === 'brands') loadBrands(); }, [activeTab]);
+  useEffect(() => { if (activeTab === 'reviews') loadReviews(); }, [activeTab, reviewFilter]);
+  useEffect(() => { if (activeTab === 'inventory') loadInventory(); }, [activeTab]);
   useEffect(() => { if (activeTab === 'coupons') loadCoupons(); }, [activeTab]);
   useEffect(() => { if (activeTab === 'settings') loadSettings(); }, [activeTab]);
 
@@ -108,17 +138,62 @@ export default function AdminPanel() {
   const changeCategory = (field) => (e) => setCategoryForm(c => ({ ...c, [field]: e.target.value }));
   const changeCoupon = (field) => (e) => setCouponForm(c => ({ ...c, [field]: e.target.value }));
 
+  const handleImageUpload = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setMessage(null);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Failed to read file.'));
+        reader.readAsDataURL(file);
+      });
+      const { url } = await uploadImage(dataUrl);
+      setForm(f => ({
+        ...f,
+        image: url,
+        imageUrl: url,
+        images: [url, ...(f.images || []).filter(x => x !== url)],
+      }));
+      setMessage({ type: 'ok', text: 'Image uploaded.' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error.message });
+    }
+  };
+
   const saveLaptop = async (e) => {
     e.preventDefault();
     setMessage(null);
-    const laptop = { ...form, price: Number(form.price), oldPrice: Number(form.oldPrice), rating: Number(form.rating) };
+    const laptop = {
+      ...form,
+      price: Number(form.price),
+      oldPrice: Number(form.oldPrice),
+      rating: Number(form.rating),
+      images: [
+        ...(form.images || []).filter(Boolean),
+        ...(form.image && !(form.images || []).includes(form.image) ? [form.image] : []),
+      ],
+    };
     try {
       if (editingId) await updateLaptop(editingId, laptop); else await createLaptop(laptop);
       setForm(emptyLaptop); setEditingId(null); setMessage({ type: 'ok', text: 'Laptop saved.' }); load();
     } catch (error) { setMessage({ type: 'error', text: error.message }); }
   };
 
-  const editLaptop = (laptop) => { setEditingId(laptop.id); setForm(laptop); setMessage(null); };
+  const editLaptop = (laptop) => {
+  setEditingId(laptop.id);
+  setForm({
+    ...emptyLaptop,
+    ...laptop,
+    stock: laptop.stock ?? '',
+    lowStockThreshold: laptop.lowStockThreshold ?? 5,
+    isFeatured: Boolean(laptop.isFeatured),
+    bestSeller: Boolean(laptop.bestSeller),
+    images: laptop.images || [],
+  });
+  setMessage(null);
+};
 
   const removeLaptop = async (id) => {
     try { await deleteLaptop(id); setMessage({ type: 'ok', text: 'Laptop deleted.' }); load(); }
@@ -145,12 +220,18 @@ export default function AdminPanel() {
     e.preventDefault(); setMessage(null);
     try {
       if (editingCategoryId) {
-        await updateCategory(editingCategoryId, categoryForm);
+        await updateCategory(editingCategoryId, { ...categoryForm, parent_id: categoryForm.parent_id || null });
       } else {
-        await createCategory(categoryForm);
+        await createCategory({ ...categoryForm, parent_id: categoryForm.parent_id || null });
       }
       setCategoryForm(emptyCategory); setEditingCategoryId(null); setMessage({ type: 'ok', text: 'Category saved.' }); loadCategories();
     } catch (error) { setMessage({ type: 'error', text: error.message }); }
+  };
+
+  const editCategory = (cat) => {
+    setEditingCategoryId(cat.id);
+    setCategoryForm({ ...emptyCategory, ...cat, parent_id: cat.parent_id ?? '' });
+    setMessage(null);
   };
 
   const removeCategory = async (id) => {
@@ -181,6 +262,67 @@ export default function AdminPanel() {
 
   const editCoupon = (c) => { setEditingCouponCode(c.code); setCouponForm(c); setMessage(null); };
 
+  const saveBrand = async (e) => {
+    e.preventDefault();
+    setMessage(null);
+    const slug = brandForm.slug || brandForm.name.toLowerCase().replace(/\s+/g, '-');
+    try {
+      if (editingBrandId) {
+        await updateBrand(editingBrandId, { ...brandForm, slug });
+      } else {
+        await createBrand({ ...brandForm, slug });
+      }
+      setBrandForm({ name: '', slug: '', description: '', logo_url: '', is_active: true });
+      setEditingBrandId(null);
+      setMessage({ type: 'ok', text: 'Brand saved.' });
+      loadBrands();
+    } catch (error) { setMessage({ type: 'error', text: error.message }); }
+  };
+
+  const removeBrand = async (id) => {
+    try {
+      await deleteBrand(id);
+      setMessage({ type: 'ok', text: 'Brand deleted.' });
+      loadBrands();
+    } catch (error) { setMessage({ type: 'error', text: error.message }); }
+  };
+
+  const editBrand = (b) => { setEditingBrandId(b.id); setBrandForm(b); setMessage(null); };
+
+  const moderate = async (id, status) => {
+    try {
+      await moderateReview(id, status);
+      setMessage({ type: 'ok', text: `Review marked as ${status}.` });
+      loadReviews();
+    } catch (error) { setMessage({ type: 'error', text: error.message }); }
+  };
+
+  const removeReview = async (id) => {
+    try {
+      await deleteReview(id);
+      setMessage({ type: 'ok', text: 'Review deleted.' });
+      loadReviews();
+    } catch (error) { setMessage({ type: 'error', text: error.message }); }
+  };
+
+  const updateStock = async (id, stock, low_stock_threshold) => {
+    try {
+      await updateInventory(id, { stock, low_stock_threshold });
+      setMessage({ type: 'ok', text: 'Inventory updated.' });
+      loadInventory();
+    } catch (error) { setMessage({ type: 'error', text: error.message }); }
+  };
+
+  const saveSettings = async () => {
+    setMessage(null);
+    try {
+      await updateAdminSettings(settings);
+      setMessage({ type: 'ok', text: 'Settings saved.' });
+    } catch (error) {
+      setMessage({ type: 'error', text: error.message });
+    }
+  };
+
   const renderTab = () => {
     switch (activeTab) {
       case 'overview': return renderOverview();
@@ -188,13 +330,16 @@ export default function AdminPanel() {
       case 'orders': return renderOrders();
       case 'users': return renderUsers();
       case 'categories': return renderCategories();
+      case 'brands': return renderBrands();
+      case 'reviews': return renderReviews();
+      case 'inventory': return renderInventory();
       case 'coupons': return renderCoupons();
       case 'settings': return renderSettings();
     }
   };
 
   return (
-    <section className="admin-panel">
+    <div className="admin-panel">
       <div className="admin-header">
         <h1>Admin Dashboard</h1>
         <div className="admin-tabs">
@@ -227,7 +372,7 @@ export default function AdminPanel() {
           {renderTab()}
         </motion.div>
       </AnimatePresence>
-    </section>
+    </div>
   );
 
   function renderOverview() {
@@ -247,13 +392,33 @@ export default function AdminPanel() {
           </div>
           <div className="stat-card">
             <div className="stat-icon">📊</div>
-            <div className="stat-value">{laptops.length}</div>
-            <div className="stat-label">Products</div>
+            <div className="stat-value">{analytics.totalProducts}</div>
+            <div className="stat-label">Total Products</div>
           </div>
           <div className="stat-card">
             <div className="stat-icon">👥</div>
-            <div className="stat-value">{users.length || '—'}</div>
-            <div className="stat-label">Users</div>
+            <div className="stat-value">{analytics.totalUsers}</div>
+            <div className="stat-label">Registered Users</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">⏳</div>
+            <div className="stat-value">{analytics.pendingOrders}</div>
+            <div className="stat-label">Pending Orders</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">✅</div>
+            <div className="stat-value">{analytics.deliveredOrders}</div>
+            <div className="stat-label">Delivered Orders</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">❌</div>
+            <div className="stat-value">{analytics.cancelledOrders}</div>
+            <div className="stat-label">Cancelled Orders</div>
+          </div>
+          <div className="stat-card">
+            <div className="stat-icon">⚠️</div>
+            <div className="stat-value">{analytics.lowStockProducts}</div>
+            <div className="stat-label">Low Stock Items</div>
           </div>
         </div>
 
@@ -313,8 +478,21 @@ export default function AdminPanel() {
             <label>Use/Category<input value={form.use} onChange={change('use')} required /></label>
           </div>
           <div className="form-row">
-            <label>Image URL<input value={form.image} onChange={change('image')} required /></label>
+            <label>Image URL<input value={form.image} onChange={change('image')} /></label>
             <label>Discount %<input type="number" value={form.discountPercentage} onChange={change('discountPercentage')} /></label>
+          </div>
+          <div className="form-row">
+            <label>Upload Image<input type="file" accept="image/*" onChange={handleImageUpload} /></label>
+            <label>Featured / Best Seller
+              <span style={{ display: 'flex', gap: 12 }}>
+                <label className="checkbox-label"><input type="checkbox" checked={Boolean(form.isFeatured)} onChange={e => setForm(f => ({ ...f, isFeatured: e.target.checked }))} /> Featured</label>
+                <label className="checkbox-label"><input type="checkbox" checked={Boolean(form.bestSeller)} onChange={e => setForm(f => ({ ...f, bestSeller: e.target.checked }))} /> Best Seller</label>
+              </span>
+            </label>
+          </div>
+          <div className="form-row">
+            <label>Stock<input type="number" min="0" value={form.stock ?? ''} onChange={change('stock')} /></label>
+            <label>Low Stock Threshold<input type="number" min="0" value={form.lowStockThreshold ?? ''} onChange={change('lowStockThreshold')} /></label>
           </div>
           <div className="form-row">
             <label>Coupon<input value={form.coupon} onChange={change('coupon')} /></label>
@@ -365,6 +543,13 @@ export default function AdminPanel() {
                 <div>
                   <strong>{laptop.brand} — {laptop.name}</strong>
                   <small>₹{laptop.price.toLocaleString('en-IN')} | {laptop.use}</small>
+                  <div>
+                    <span className={`status-badge ${(laptop.stock ?? 0) === 0 ? 'out-of-stock' : (laptop.stock ?? 0) <= (laptop.lowStockThreshold ?? 5) ? 'low-stock' : 'active'}`}>
+                      {laptop.stock ?? 0} in stock
+                    </span>
+                    {laptop.isFeatured && <span className="status-badge active">Featured</span>}
+                    {laptop.bestSeller && <span className="status-badge best">Best Seller</span>}
+                  </div>
                 </div>
               </div>
               <div>
@@ -488,25 +673,43 @@ export default function AdminPanel() {
   }
 
   function renderCategories() {
+    const parentCategories = categories.filter(c => !c.parent_id);
     return (
       <div className="admin-section">
         <h2>Categories Management</h2>
-        <form className="admin-form" onSubmit={saveCategory} style={{ maxWidth: 500 }}>
-          <label>Name<input value={categoryForm.name} onChange={changeCategory('name')} required /></label>
-          <label>Slug<input value={categoryForm.slug} onChange={changeCategory('slug')} required /></label>
-          <label>Description<textarea value={categoryForm.description} onChange={changeCategory('description')} rows={3} /></label>
+        <form className="admin-form" onSubmit={saveCategory} style={{ maxWidth: 600 }}>
+          <div className="form-row">
+            <label>Name<input value={categoryForm.name} onChange={changeCategory('name')} required /></label>
+            <label>Slug<input value={categoryForm.slug} onChange={changeCategory('slug')} required /></label>
+          </div>
+          <div className="form-row">
+            <label>Parent Category (subcategory)
+              <select value={categoryForm.parent_id || ''} onChange={e => changeCategory('parent_id')(e)}>
+                <option value="">— None (top level) —</option>
+                {parentCategories.filter(p => p.id !== editingCategoryId).map(p => (
+                  <option key={p.id} value={p.id}>{p.name}</option>
+                ))}
+              </select>
+            </label>
+            <label>Description<textarea value={categoryForm.description} onChange={changeCategory('description')} rows={1} /></label>
+          </div>
+          <label className="checkbox-label">
+            <input type="checkbox" checked={Boolean(categoryForm.is_featured)} onChange={e => changeCategory('is_featured')(e)} /> Featured on homepage
+          </label>
           <button className="btn" type="submit">{editingCategoryId ? 'Update Category' : 'Create Category'}</button>
           {editingCategoryId && <button className="btn secondary" type="button" onClick={() => { setCategoryForm(emptyCategory); setEditingCategoryId(null); }}>Cancel</button>}
         </form>
         <div className="admin-table">
           <table>
-            <thead><tr><th>Name</th><th>Slug</th><th>Description</th><th>Actions</th></tr></thead>
+            <thead><tr><th>Name</th><th>Parent</th><th>Slug</th><th>Description</th><th>Featured</th><th>Actions</th></tr></thead>
             <tbody>
               {categories.map(cat => (
                 <tr key={cat.id}>
                   <td>{cat.name}</td>
+                  <td>{categories.find(p => String(p.id) === String(cat.parent_id))?.name || '—'}</td>
                   <td>{cat.slug}</td>
                   <td>{cat.description}</td>
+                  <td><span className={`status-badge ${cat.is_featured ? 'active' : 'inactive'}`}>{cat.is_featured ? 'Yes' : 'No'}</span></td>
                   <td>
                     <button className="link-btn" onClick={() => editCategory(cat)}>Edit</button>
                     <button className="link-btn danger" onClick={() => removeCategory(cat.id)}>Delete</button>
@@ -564,6 +767,142 @@ export default function AdminPanel() {
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  function renderBrands() {
+    return (
+      <div className="admin-section">
+        <h2>Brands Management</h2>
+        <form className="admin-form" onSubmit={saveBrand} style={{ maxWidth: 600 }}>
+          <div className="form-row">
+            <label>Name<input value={brandForm.name} onChange={e => setBrandForm(f => ({ ...f, name: e.target.value }))} required /></label>
+            <label>Slug<input value={brandForm.slug} onChange={e => setBrandForm(f => ({ ...f, slug: e.target.value }))} placeholder="auto-generated if empty" /></label>
+          </div>
+          <div className="form-row">
+            <label>Description<input value={brandForm.description} onChange={e => setBrandForm(f => ({ ...f, description: e.target.value }))} /></label>
+            <label>Logo URL<input value={brandForm.logo_url} onChange={e => setBrandForm(f => ({ ...f, logo_url: e.target.value }))} /></label>
+          </div>
+          <label className="checkbox-label">
+            <input type="checkbox" checked={brandForm.is_active} onChange={e => setBrandForm(f => ({ ...f, is_active: e.target.checked }))} /> Active
+          </label>
+          <button className="btn" type="submit">{editingBrandId ? 'Update Brand' : 'Create Brand'}</button>
+          {editingBrandId && <button className="btn secondary" type="button" onClick={() => { setBrandForm({ name: '', slug: '', description: '', logo_url: '', is_active: true }); setEditingBrandId(null); }}>Cancel</button>}
+        </form>
+        <div className="admin-table">
+          <table>
+            <thead><tr><th>Name</th><th>Slug</th><th>Description</th><th>Logo</th><th>Active</th><th>Actions</th></tr></thead>
+            <tbody>
+              {brands.map(b => (
+                <tr key={b.id}>
+                  <td>{b.name}</td>
+                  <td>{b.slug}</td>
+                  <td>{b.description}</td>
+                  <td>{b.logo_url ? <img src={b.logo_url} alt={b.name} style={{ width: 32, height: 32, objectFit: 'contain' }} /> : '—'}</td>
+                  <td><span className={`status-badge ${b.is_active ? 'active' : 'inactive'}`}>{b.is_active ? 'Yes' : 'No'}</span></td>
+                  <td>
+                    <button className="link-btn" onClick={() => editBrand(b)}>Edit</button>
+                    <button className="link-btn danger" onClick={() => removeBrand(b.id)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  function renderReviews() {
+    return (
+      <div className="admin-section">
+        <div className="section-header">
+          <h2>Review Moderation</h2>
+          <select value={reviewFilter} onChange={e => setReviewFilter(e.target.value)} className="filter-select">
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="all">All</option>
+          </select>
+        </div>
+        <div className="admin-table">
+          <table>
+            <thead>
+              <tr><th>Product</th><th>Author</th><th>Rating</th><th>Comment</th><th>Variant</th><th>Status</th><th>Date</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              {reviews.map(r => (
+                <tr key={r.id}>
+                  <td>{r.laptops?.name || r.laptop_id}<br /><small>{r.laptops?.brand}</small></td>
+                  <td>{r.user_name}<br /><small>{r.user_phone}</small></td>
+                  <td>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</td>
+                  <td>{r.comment}</td>
+                  <td>{r.variant || '—'}</td>
+                  <td><span className={`status-badge ${r.status}`}>{r.status}</span></td>
+                  <td>{new Date(r.created_at).toLocaleDateString('en-IN')}</td>
+                  <td>
+                    {r.status !== 'approved' && <button className="link-btn" onClick={() => moderate(r.id, 'approved')}>Approve</button>}
+                    {r.status !== 'rejected' && <button className="link-btn" onClick={() => moderate(r.id, 'rejected')}>Reject</button>}
+                    <button className="link-btn danger" onClick={() => removeReview(r.id)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+              {reviews.length === 0 && (
+                <tr><td colSpan={8} className="admin-empty">No reviews found.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  function renderInventory() {
+    return (
+      <div className="admin-section">
+        <div className="section-header">
+          <h2>Inventory & Low Stock</h2>
+          <button className="btn" onClick={loadInventory}>Refresh</button>
+        </div>
+        <div className="admin-table">
+          <table>
+            <thead>
+              <tr><th>Product</th><th>Price</th><th>Stock</th><th>Threshold</th><th>Status</th><th>Update Stock</th></tr>
+            </thead>
+            <tbody>
+              {inventory.map(l => (
+                <tr key={l.id}>
+                  <td>{l.brand} — {l.name}</td>
+                  <td>₹{l.price.toLocaleString('en-IN')}</td>
+                  <td>{l.stock}</td>
+                  <td>
+                    <input
+                      type="number"
+                      min="0"
+                      defaultValue={l.threshold}
+                      style={{ width: 80 }}
+                      onBlur={e => updateStock(l.id, l.stock, Number(e.target.value))}
+                    />
+                  </td>
+                  <td><span className={`status-badge ${l.status.toLowerCase().replace(/\s/g, '-')}`}>{l.status}</span></td>
+                  <td>
+                    <input
+                      type="number"
+                      min="0"
+                      defaultValue={l.stock}
+                      style={{ width: 80 }}
+                      onBlur={e => updateStock(l.id, Number(e.target.value), l.threshold)}
+                    />
+                  </td>
+                </tr>
+              ))}
+              {inventory.length === 0 && (
+                <tr><td colSpan={6} className="admin-empty">No inventory data.</td></tr>
+              )}
             </tbody>
           </table>
         </div>
