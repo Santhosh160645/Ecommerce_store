@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS public.addresses (
   label TEXT NOT NULL DEFAULT 'Home',
   recipient TEXT NOT NULL,
   line1 TEXT NOT NULL,
-  line2 TEXT DEFAULT '',
+  line2 TEXT,
   city TEXT NOT NULL,
   state TEXT NOT NULL,
   postal_code TEXT NOT NULL,
@@ -18,6 +18,21 @@ CREATE TABLE IF NOT EXISTS public.addresses (
 CREATE INDEX IF NOT EXISTS addresses_user_phone_idx ON public.addresses (user_phone);
 
 ALTER TABLE public.addresses ENABLE ROW LEVEL SECURITY;
+
+-- Link orders to delivery address
+ALTER TABLE public.orders
+  ADD COLUMN IF NOT EXISTS address_id BIGINT REFERENCES public.addresses(id) ON DELETE SET NULL;
+
+-- Order status timeline
+CREATE TABLE IF NOT EXISTS public.order_status_history (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  status TEXT NOT NULL,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS order_status_history_order_idx ON public.order_status_history (order_id);
 
 -- Order tracking timeline: status history per order
 CREATE TABLE IF NOT EXISTS public.order_status_history (

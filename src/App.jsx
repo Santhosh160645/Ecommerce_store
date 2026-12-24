@@ -23,6 +23,8 @@ import FlashDeals from './components/FlashDeals';
 import HomeSections from './components/HomeSections';
 import WishlistPage from './components/WishlistPage';
 import CartPage from './components/CartPage';
+import CheckoutPage from './components/CheckoutPage';
+import OrderConfirmationPage from './components/OrderConfirmationPage';
 import SellerLandingPage from './components/SellerLandingPage';
 import SellerRegisterPage from './components/SellerRegisterPage';
 import SellerLoginPage from './components/SellerLoginPage';
@@ -51,6 +53,8 @@ function resolveRoute(pathname) {
   if (pathname === '/wishlist') return { view: 'wishlist', category: 'All' };
   if (pathname === '/help') return { view: 'help', category: 'All' };
   if (pathname === '/cart') return { view: 'cart', category: 'All' };
+  if (pathname === '/checkout') return { view: 'checkout', category: 'All' };
+  if (pathname.startsWith('/order-confirmation/')) return { view: 'orderConfirmation', category: 'All' };
   if (pathname === '/profile') return { view: 'profile', category: 'All' };
   if (pathname === '/login') return { view: 'login', category: 'All' };
   if (pathname === '/register') return { view: 'register', category: 'All' };
@@ -191,8 +195,10 @@ export default function App() {
       }
     }
 
+    const sellerPublicPaths = ['/seller', '/seller/register', '/seller/login'];
     if (
       location.pathname.startsWith('/seller') &&
+      !sellerPublicPaths.includes(location.pathname) &&
       !user?.is_admin &&
       user?.role !== 'seller'
     ) {
@@ -225,6 +231,8 @@ export default function App() {
     if (nextView === 'help') return '/help';
     if (nextView === 'wishlist') return '/wishlist';
     if (nextView === 'cart') return '/cart';
+    if (nextView === 'checkout') return '/checkout';
+    if (nextView === 'orderConfirmation') return '/order-confirmation';
     if (nextView === 'all-products' || nextView === 'category') return '/all-products';
     return '/';
   };
@@ -312,7 +320,11 @@ export default function App() {
 
   const handleBuyNow = (item, qty) => {
     addToCart(item, qty);
-    setShowCart(true);
+    if (user) {
+      navigateTo('checkout');
+    } else {
+      navigateTo('login');
+    }
   };
 
   const handleAuthSuccess = (loggedInUser) => {
@@ -342,15 +354,8 @@ export default function App() {
       return;
     }
     if (cart.length === 0) return;
-    try {
-      await placeOrder(user.phone, cart);
-      setCart([]);
-      if (closeDrawer) setShowCart(false);
-      navigateTo('profile');
-      showToast('Order placed successfully.', 'success');
-    } catch (error) {
-      showToast(error.message, 'danger');
-    }
+    if (closeDrawer) setShowCart(false);
+    navigateTo('checkout');
   };
 
   const handleQuickCollection = (mode) => {
@@ -597,6 +602,15 @@ onCategorySelect={(nextCat) =>
             onCheckout={() => handleCheckout({ closeDrawer: false })}
             loggedIn={!!user}
           />
+        ) : view === 'checkout' ? (
+          <CheckoutPage
+            items={cart}
+            user={user}
+            onClearCart={() => setCart([])}
+            onNotify={showToast}
+          />
+        ) : view === 'orderConfirmation' ? (
+          <OrderConfirmationPage user={user} />
         ) : view === 'profile' && user ? (
           <ProfilePage
             user={user}

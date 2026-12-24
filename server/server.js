@@ -7,7 +7,6 @@ const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 const { createClient } = require('@supabase/supabase-js');
-const nodemailer = require('nodemailer');
 
 const app = express();
 app.disable('x-powered-by');
@@ -210,25 +209,6 @@ const ensureSupabaseAuthUser = async (email) => {
   return data.user;
 };
 
-const createMailTransport = () => {
-  const host = process.env.SMTP_HOST;
-  if (!host || !process.env.SMTP_USER || !process.env.SMTP_PASS) return null;
-  const port = Number(process.env.SMTP_PORT || 465);
-  const secure = process.env.SMTP_SECURE
-    ? process.env.SMTP_SECURE === 'true'
-    : port === 465;
-  return nodemailer.createTransport({
-    host,
-    port,
-    secure,
-    auth: process.env.SMTP_USER
-      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-      : undefined,
-  });
-};
-
-const mailTransport = createMailTransport();
-
 const issueResetToken = (email) =>
   jwt.sign(
     { purpose: 'password_reset', email },
@@ -258,30 +238,64 @@ const resolveFrontendUrl = (req) => {
 };
 
 const sendPasswordResetEmail = async (email, resetLink) => {
-  if (!mailTransport) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const fromEmail = process.env.EMAIL_FROM;
+  const fromName = process.env.EMAIL_FROM_NAME || 'ShopHub';
+  if (!apiKey || !fromEmail) {
     if (process.env.SMTP_DEV_LOG === 'true') {
-      console.warn(`[SMTP not configured] Password reset link for ${email}:\n${resetLink}`);
+      console.warn(`[Brevo not configured] Password reset link for ${email}:\n${resetLink}`);
       return true;
     }
     return false;
   }
-  await mailTransport.sendMail({
-    from: process.env.SMTP_FROM || (process.env.SMTP_USER ? `"ShopHub" <${process.env.SMTP_USER}>` : undefined),
-    to: email,
-    subject: 'Reset your ShopHub password',
-    text: `Use this link to reset your ShopHub password (valid for 1 hour):\n\n${resetLink}\n\nIf you did not request this, you can ignore this email.`,
-    html: `
-      <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px">
-        <h2 style="color:#111">Reset your ShopHub password</h2>
-        <p>Use the button below to choose a new password. This link is valid for 1 hour.</p>
+
+  const htmlContent = `
+    <div style="font-family:Arial,Helvetica,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f5f6f8">
+      <div style="background:#fff;border-radius:10px;padding:32px;box-shadow:0 2px 8px rgba(0,0,0,0.06)">
+        <h2 style="color:#131921;margin:0 0 12px">Reset Your ShopHub Password</h2>
+        <p style="color:#1f2937;font-size:15px;line-height:1.6">Hello,</p>
+        <p style="color:#1f2937;font-size:15px;line-height:1.6">We received a request to reset your ShopHub account password.</p>
+        <p style="color:#1f2937;font-size:15px;line-height:1.6">Click the button below to create a new password.</p>
         <p style="text-align:center;margin:28px 0">
-          <a href="${resetLink}" style="background:#111;color:#fff;padding:12px 22px;border-radius:6px;text-decoration:none;display:inline-block">Reset password</a>
+          <a href="${resetLink}" style="background:#131921;color:#fff;padding:14px 28px;border-radius:6px;text-decoration:none;display:inline-block;font-weight:600">Reset My Password</a>
         </p>
-        <p style="color:#555;font-size:13px">If you did not request this, you can ignore this email.</p>
+        <p style="color:#6b7280;font-size:13px;line-height:1.6">This link is valid for a limited time and can only be used once.</p>
+        <p style="color:#6b7280;font-size:13px;line-height:1.6">If you did not request this password reset, please ignore this email.</p>
+        <hr style="border:none;border-top:1px solid #e5e7eb;margin:24px 0">
+        <p style="color:#6b7280;font-size:12px;margin:0">Thank you,<br>ShopHub Team</p>
       </div>
-    `,
-  });
-  return true;
+    </div>
+  `;
+
+  const textContent = `Hello,\n\nWe received a request to reset your ShopHub account password.\n\nUse this link to create a new password (valid for 1 hour, single use):\n${resetLink}\n\nIf you did not request this password reset, please ignore this email.\n\nThank you,\nShopHub Team`;
+
+  try {
+    const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        'accept': 'application/json',
+        'api-key': apiKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: fromName, email: fromEmail },
+        to: [{ email }],
+        subject: 'Reset Your ShopHub Password',
+        htmlContent,
+        textContent,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => '');
+      console.warn('Brevo email failed:', response.status, errorBody.slice(0, 500));
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.warn('Brevo request failed:', error.message);
+    return false;
+  }
 };
 
 app.post('/api/auth/forgot-password', passwordResetLimiter, async (req, res) => {
@@ -1332,62 +1346,91 @@ app.patch('/api/users/:phone/password', authenticate, requirePhoneOwner, async (
 });
 
 app.post('/api/orders', authenticate, async (req, res) => {
-  const { items } = req.body;
+  const { items, addressId } = req.body;
   if (!Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Cart items are required.' });
   }
 
+  // Validate address if provided
+  if (addressId) {
+    const { data: addr } = await supabase
+      .from('addresses')
+      .select('id')
+      .eq('id', addressId)
+      .eq('user_phone', req.user.phone)
+      .maybeSingle();
+    if (!addr) {
+      return res.status(400).json({ error: 'Invalid delivery address.' });
+    }
+  }
+
+  // Re-validate prices and stock server-side
+  const validatedItems = [];
+  let total = 0;
+  for (const item of items) {
+    const { data: lap, error: lapError } = await supabase
+      .from('laptops')
+      .select('id, brand, name, price, stock')
+      .eq('id', item.id)
+      .maybeSingle();
+    if (lapError || !lap) {
+      return res.status(400).json({ error: `Product ${item.id} not found.` });
+    }
+    const qty = Number(item.quantity) || 1;
+    if (qty < 1 || qty > Number(lap.stock ?? 0)) {
+      return res.status(400).json({ error: `Insufficient stock for ${lap.name}.` });
+    }
+    validatedItems.push({ laptop_id: lap.id, brand: lap.brand, name: lap.name, price: Number(lap.price), quantity: qty });
+    total += Number(lap.price) * qty;
+  }
+
   const id = 'LS' + Date.now().toString().slice(-8);
-  const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const { error: orderError } = await supabase.from('orders').insert({
+  const orderInsert = {
     id,
     phone: req.user.phone,
     date: new Date().toISOString(),
     total,
     status: 'Placed',
-  });
+  };
+  if (addressId) orderInsert.address_id = addressId;
 
+  const { error: orderError } = await supabase.from('orders').insert(orderInsert);
   if (orderError) {
     return res.status(500).json({ error: 'Unable to place this order.' });
   }
 
-  const orderItems = items.map((item) => ({
+  const orderItems = validatedItems.map((item) => ({
     order_id: id,
-    laptop_id: item.id,
+    laptop_id: item.laptop_id,
     brand: item.brand,
     name: item.name,
     price: item.price,
     quantity: item.quantity,
   }));
   const { error: itemsError } = await supabase.from('order_items').insert(orderItems);
-
   if (itemsError) {
     await supabase.from('orders').delete().eq('id', id);
     return res.status(500).json({ error: 'Unable to save the order items.' });
   }
 
-  for (const item of items) {
-    const { data: lap, error: lapError } = await supabase
-      .from('laptops')
-      .select('stock')
-      .eq('id', item.laptop_id || item.id)
-      .maybeSingle();
-
-    if (!lapError && lap) {
+  for (const item of validatedItems) {
+    const { data: lap } = await supabase.from('laptops').select('stock').eq('id', item.laptop_id).maybeSingle();
+    if (lap) {
       const newStock = Math.max(0, Number(lap.stock ?? 0) - Number(item.quantity));
-      await supabase
-        .from('laptops')
-        .update({
-          stock: newStock,
-          availability_status: newStock === 0 ? 'Out of Stock' : newStock <= 5 ? 'Low Stock' : 'In Stock',
-        })
-        .eq('id', item.laptop_id || item.id);
+      await supabase.from('laptops').update({
+        stock: newStock,
+        availability_status: newStock === 0 ? 'Out of Stock' : newStock <= 5 ? 'Low Stock' : 'In Stock',
+      }).eq('id', item.laptop_id);
     }
   }
 
-  res.status(201).json({
-    order: { id, phone: req.user.phone, total, status: 'Placed', items },
+  await supabase.from('order_status_history').insert({
+    order_id: id,
+    status: 'Placed',
+    note: 'Order placed successfully',
   });
+
+  res.status(201).json({ order: { id, phone: req.user.phone, total, status: 'Placed', items: validatedItems } });
 });
 
 app.get('/api/orders/:phone', authenticate, requirePhoneOwner, async (req, res) => {

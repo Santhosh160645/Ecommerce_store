@@ -489,22 +489,6 @@ export default function Navbar({
                     className="amz-nav-stack link-btn amz-hide-xs"
                     whileHover={{ scale: 1.03 }}
                     whileTap={{ scale: 0.97 }}
-                    onClick={() => onNavigate('seller')}
-                    disabled={activeView === 'seller'}
-                  >
-                    <small>Sell on</small>
-                    <strong>ShopHub</strong>
-                  </button>
-                </motion.div>
-                <motion.div
-                  className="amz-nav-stack-wrapper amz-hide-xs"
-                  whileHover={{ y: -2 }}
-                >
-                  <button
-                    type="button"
-                    className="amz-nav-stack link-btn amz-hide-xs"
-                    whileHover={{ scale: 1.03 }}
-                    whileTap={{ scale: 0.97 }}
                     onClick={() => onNavigate('help')}
                     disabled={activeView === 'help'}
                   >

@@ -221,10 +221,10 @@ export const updateAccountPassword = (phone, current, next) =>
     body: JSON.stringify({ current, next }),
   });
 
-export const createOrder = (phone, items) =>
+export const createOrder = (phone, items, addressId) =>
   apiRequest('/api/orders', {
     method: 'POST',
-    body: JSON.stringify({ phone, items }),
+    body: JSON.stringify({ phone, items, addressId }),
   });
 
 export const fetchOrders = (phone) => apiRequest(`/api/orders/${phone}`);
